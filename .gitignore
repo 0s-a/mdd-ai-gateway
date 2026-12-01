@@ -1,0 +1,27 @@
+# Python & Virtual Environment
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Environment & Local Secrets
+.env
+.env.local
+
+# Databases & Backups
+*.db
+*.db-shm
+*.db-wal
+*.bak*
+data/
+
+# Local Logs & Internal Notes
+*.log
+OPENCODE_ISSUES_LOG.md
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store

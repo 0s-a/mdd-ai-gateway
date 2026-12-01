@@ -1,0 +1,126 @@
+<!-- ================= VIEW 4: TRAFFIC INSPECTOR ================= -->
+<div x-show="currentView === 'traffic'" class="space-y-4" x-cloak>
+    <div class="flex flex-col xl:flex-row items-start xl:items-center justify-between pb-4 border-b border-borderline gap-4">
+        <div>
+            <div class="flex items-center gap-2.5">
+                <h3 class="text-base font-semibold text-white" x-text="t('tr_title')"></h3>
+                <span x-show="trafficFilter !== 'errors'" class="text-xs font-mono text-zinc-400 tabular-nums" x-text="`(${filteredLogs().length})`"></span>
+            </div>
+            <p class="text-xs text-zinc-400 mt-0.5" x-text="t('tr_sub')"></p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs font-mono w-full xl:w-auto">
+            <div class="relative flex-1 sm:flex-initial sm:w-52">
+                <input type="text" x-model="trafficSearch" :placeholder="t('tr_search_placeholder')" class="w-full bg-surface border border-borderline rounded-md px-3 py-1.5 text-xs font-sans text-white placeholder-zinc-500 focus:outline-none focus:border-semiblue transition-colors">
+            </div>
+
+            <!-- Mode filter -->
+            <select x-model="trafficMode" x-show="trafficFilter !== 'errors'" class="bg-surface border border-borderline rounded-md px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
+                <option value="all" x-text="t('tr_mode_all')"></option>
+                <option value="stream" x-text="t('tr_mode_stream')"></option>
+                <option value="standard" x-text="t('tr_mode_std')"></option>
+            </select>
+
+            <button @click="trafficFilter = 'all'" :class="trafficFilter === 'all' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors" x-text="t('tr_all')"></button>
+            <button @click="trafficFilter = 'gemini'" :class="trafficFilter === 'gemini' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors">Gemini</button>
+            <button @click="trafficFilter = 'groq'" :class="trafficFilter === 'groq' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors">Groq</button>
+            <button @click="trafficFilter = 'openrouter'" :class="trafficFilter === 'openrouter' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors">OpenRouter</button>
+            <button @click="trafficFilter = 'errors'" :class="trafficFilter === 'errors' ? 'bg-red-500 text-white font-medium' : 'bg-surface text-red-400 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent flex items-center gap-1.5 transition-colors">
+                <span x-text="t('tr_errors')"></span>
+                <span class="font-bold tabular-nums" x-text="`(${data.telemetry?.recent_errors?.length || 0})`"></span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Standard Traffic Table -->
+    <div x-show="trafficFilter !== 'errors'" class="bg-surface border border-borderline rounded-lg overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-[13px] text-start whitespace-nowrap">
+                <thead>
+                    <tr class="text-zinc-200 border-b border-[#3D4150] font-sans bg-[#262832] text-xs font-semibold select-none">
+                        <th class="py-3 px-4 text-center font-medium" x-text="t('tr_col_status')"></th>
+                        <th @click="sortTraffic('time')" class="py-3 px-4 text-start font-medium cursor-pointer hover:text-white transition-colors">
+                            <span x-text="t('tr_col_time')"></span>
+                            <span class="text-[10px] ms-1" x-show="trafficSortCol === 'time'" x-text="trafficSortDir === 'asc' ? '▲' : '▼'"></span>
+                        </th>
+                        <th class="py-3 px-4 text-start font-medium" x-text="t('tr_col_model')"></th>
+                        <th class="py-3 px-4 text-start font-medium" x-text="t('tr_col_ch')"></th>
+                        <th @click="sortTraffic('prompt_tokens')" class="py-3 px-4 text-end font-medium cursor-pointer hover:text-white transition-colors">
+                            <span x-text="t('tr_col_in')"></span>
+                            <span class="text-[10px] ms-1" x-show="trafficSortCol === 'prompt_tokens'" x-text="trafficSortDir === 'asc' ? '▲' : '▼'"></span>
+                        </th>
+                        <th @click="sortTraffic('completion_tokens')" class="py-3 px-4 text-end font-medium cursor-pointer hover:text-white transition-colors">
+                            <span x-text="t('tr_col_out')"></span>
+                            <span class="text-[10px] ms-1" x-show="trafficSortCol === 'completion_tokens'" x-text="trafficSortDir === 'asc' ? '▲' : '▼'"></span>
+                        </th>
+                        <th @click="sortTraffic('latency_sec')" class="py-3 px-4 text-end font-medium cursor-pointer hover:text-white transition-colors">
+                            <span x-text="t('tr_col_lat')"></span>
+                            <span class="text-[10px] ms-1" x-show="trafficSortCol === 'latency_sec'" x-text="trafficSortDir === 'asc' ? '▲' : '▼'"></span>
+                        </th>
+                        <th class="py-3 px-4 text-center font-medium" x-text="t('tr_col_type')"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-borderline/70 font-mono">
+                    <template x-for="(log, idx) in filteredLogs()" :key="idx + log.time + log.model">
+                        <tr class="hover:bg-elevated/50 transition-colors">
+                            <td class="py-2.5 px-4 text-center tabular-nums">
+                                <span class="inline-flex items-center gap-1.5 text-zinc-200 font-medium">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                                    <span>200</span>
+                                </span>
+                            </td>
+                            <td class="py-2.5 px-4 text-zinc-400 text-start tabular-nums" :title="log.time" x-text="log.time.split(' ')[1] || log.time"></td>
+                            <td class="py-2.5 px-4 font-medium text-white text-start" x-text="log.model"></td>
+                            <td class="py-2.5 px-4 text-zinc-300 font-sans text-start" x-text="log.channel"></td>
+                            <td class="py-2.5 px-4 text-end tabular-nums" :class="log.prompt_tokens > 0 ? 'text-zinc-300' : 'text-zinc-500'" x-text="formatNumber(log.prompt_tokens)"></td>
+                            <td class="py-2.5 px-4 text-end font-medium tabular-nums" :class="log.completion_tokens > 0 ? 'text-blue-400' : 'text-zinc-500'" x-text="formatNumber(log.completion_tokens)"></td>
+                            <td class="py-2.5 px-4 text-end font-medium tabular-nums" :class="log.latency_sec <= 1.5 ? 'text-emerald-400' : (log.latency_sec <= 4 ? 'text-amber-400' : 'text-red-400')" x-text="formatLatency(log.latency_sec)"></td>
+                            <td class="py-2.5 px-4 text-center text-zinc-400 font-sans text-xs" x-text="log.is_stream ? t('tr_mode_stream') : t('tr_mode_std')"></td>
+                        </tr>
+                    </template>
+                    <template x-if="!filteredLogs().length">
+                        <tr>
+                            <td colspan="8" class="py-10 text-center text-xs text-zinc-500 font-sans" x-text="t('tr_no_logs')"></td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Errors Inspector Table -->
+    <div x-show="trafficFilter === 'errors'" class="bg-surface border border-borderline rounded-lg overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-[13px] text-start">
+                <thead>
+                    <tr class="text-zinc-200 border-b border-[#3D4150] font-sans bg-[#262832] text-xs font-semibold">
+                        <th class="py-3 px-4 text-start font-medium" x-text="t('tr_col_time')"></th>
+                        <th class="py-3 px-4 text-start font-medium" x-text="t('tr_col_ch')"></th>
+                        <th class="py-3 px-4 text-center font-medium" x-text="t('tr_err_code')"></th>
+                        <th class="py-3 px-4 text-start font-medium" x-text="t('tr_err_msg')"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-borderline/70 font-mono">
+                    <template x-for="(err, idx) in data.telemetry?.recent_errors" :key="idx">
+                        <tr class="hover:bg-elevated/50 transition-colors">
+                            <td class="py-2.5 px-4 text-zinc-400 whitespace-nowrap text-start tabular-nums" x-text="err.time"></td>
+                            <td class="py-2.5 px-4 text-zinc-200 font-medium whitespace-nowrap text-start font-sans" x-text="err.channel"></td>
+                            <td class="py-2.5 px-4 text-center tabular-nums">
+                                <span class="inline-flex items-center gap-1.5 text-red-400 font-semibold">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-red-400"></span>
+                                    <span x-text="err.status_code"></span>
+                                </span>
+                            </td>
+                            <td class="py-2.5 px-4 text-zinc-300 text-xs text-start" x-text="err.message"></td>
+                        </tr>
+                    </template>
+                    <template x-if="!data.telemetry?.recent_errors?.length">
+                        <tr>
+                            <td colspan="4" class="py-10 text-center text-zinc-400 font-sans text-xs" x-text="t('tr_no_errs')"></td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

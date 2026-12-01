@@ -1,0 +1,196 @@
+<!-- ================= VIEW 8: PROVIDER DETAIL (DRILL-DOWN) ================= -->
+<div x-show="currentView === 'provider_detail'" class="space-y-6" x-cloak>
+    <!-- Hero Header Card -->
+    <div class="bg-surface border border-borderline rounded-lg p-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+                <button @click="switchView('channels')" class="px-2.5 py-1 rounded-md border border-borderline bg-elevated hover:bg-[#313440] text-xs text-zinc-200 transition-colors" x-text="t('det_back')"></button>
+                <div class="w-10 h-10 rounded-lg border border-borderline bg-elevated flex items-center justify-center shrink-0">
+                    <template x-if="(providerDetail?.name || '').includes('Gemini')">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none"><path d="M12 1.5C12.35 7.2 16.8 11.65 22.5 12C16.8 12.35 12.35 16.8 12 22.5C11.65 16.8 7.2 12.35 1.5 12C7.2 11.65 11.65 7.2 12 1.5Z" fill="#4285F4"/></svg>
+                    </template>
+                    <template x-if="(providerDetail?.name || '').includes('Groq')">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none"><path d="M12 2.5C6.75 2.5 2.5 6.75 2.5 12C2.5 17.25 6.75 21.5 12 21.5C14.7 21.5 17.15 20.36 18.88 18.54L16.32 16.05C15.22 17.22 13.7 17.95 12 17.95C8.71 17.95 6.05 15.29 6.05 12C6.05 8.71 8.71 6.05 12 6.05C15.29 6.05 17.95 8.71 17.95 12V13.8H12V17.1H21.5V12C21.5 6.75 17.25 2.5 12 2.5Z" fill="#F55036"/></svg>
+                    </template>
+                    <template x-if="!(providerDetail?.name || '').includes('Gemini') && !(providerDetail?.name || '').includes('Groq')">
+                        <svg class="w-5 h-5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+                    </template>
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-white" x-text="providerDetail?.name || ''"></h3>
+                    <p class="text-xs font-mono text-zinc-400 mt-0.5" x-text="`${t('ch_next_reset')}: ${providerDetail?.provider?.reset_countdown || '--'}`"></p>
+                </div>
+            </div>
+            <div class="text-xs font-mono text-zinc-300 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span x-text="`${providerDetail?.provider?.channels_count || 0} ${t('ch_accounts')}`"></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quotas Summary Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-surface border border-borderline rounded-lg p-5">
+            <div class="text-xs text-zinc-400 mb-1.5" x-text="t('ch_daily_rem')"></div>
+            <div class="text-2xl font-semibold font-mono tabular-nums text-emerald-400" dir="ltr">
+                <span x-text="formatNumber(providerDetail?.provider?.remaining_today || 0)"></span>
+                <span class="text-sm text-zinc-500">/</span>
+                <span class="text-sm text-zinc-400" x-text="formatNumber(providerDetail?.provider?.total_rpd_limit || 0)"></span>
+            </div>
+            <div class="mt-3 w-full bg-elevated rounded-sm h-1.5 overflow-hidden">
+                <div class="bg-emerald-400 h-1.5" :style="`width: ${calcPercent(providerDetail?.provider?.remaining_today, providerDetail?.provider?.total_rpd_limit)}%`"></div>
+            </div>
+        </div>
+
+        <div class="bg-surface border border-borderline rounded-lg p-5">
+            <div class="text-xs text-zinc-400 mb-1.5" x-text="t('ch_min_rem')"></div>
+            <div class="text-2xl font-semibold font-mono tabular-nums text-blue-400" dir="ltr">
+                <span x-text="formatNumber(providerDetail?.provider?.remaining_minute ?? providerDetail?.provider?.total_rpm_limit ?? 0)"></span>
+                <span class="text-sm text-zinc-500">/</span>
+                <span class="text-sm text-zinc-400" x-text="formatNumber(providerDetail?.provider?.total_rpm_limit || 0)"></span>
+            </div>
+            <div class="mt-2 text-xs font-mono text-zinc-400">RPM</div>
+        </div>
+
+        <div class="bg-surface border border-borderline rounded-lg p-5">
+            <div class="text-xs text-zinc-400 mb-1.5" x-text="t('ch_accounts')"></div>
+            <div class="text-2xl font-semibold font-mono tabular-nums text-white" x-text="providerDetail?.provider?.channels_count || 0">0</div>
+            <div class="mt-2 text-xs font-mono text-zinc-400" x-text="(providerDetail?.name || '').includes('Gemini') ? t('ch_rr_badge') : t('ch_direct_badge')"></div>
+        </div>
+
+        <div class="bg-surface border border-borderline rounded-lg p-5">
+            <div class="text-xs text-zinc-400 mb-1.5" x-text="providerDetail?.groq_tpm ? t('ch_groq_tpm') : t('nav_models')"></div>
+            <template x-if="providerDetail?.groq_tpm">
+                <div>
+                    <div class="text-2xl font-semibold font-mono tabular-nums text-amber-400" dir="ltr">
+                        <span x-text="formatNumber(providerDetail.groq_tpm.remaining)"></span>
+                        <span class="text-sm text-zinc-500">/</span>
+                        <span class="text-sm text-zinc-400" x-text="formatNumber(providerDetail.groq_tpm.limit)"></span>
+                    </div>
+                    <div class="mt-2 text-xs font-mono text-zinc-400">TPM</div>
+                </div>
+            </template>
+            <template x-if="!providerDetail?.groq_tpm">
+                <div>
+                    <div class="text-2xl font-semibold font-mono tabular-nums text-white" x-text="providerDetail?.models?.length || 0">0</div>
+                    <div class="mt-2 text-xs font-mono text-zinc-400" x-text="t('nav_models')"></div>
+                </div>
+            </template>
+        </div>
+    </div>
+
+    <!-- Provider Connected Channels Table -->
+    <div class="bg-surface border border-borderline rounded-lg overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-borderline flex items-center justify-between">
+            <h4 class="text-sm font-semibold text-white" x-text="t('ch_accounts_list')"></h4>
+            <span class="text-xs font-mono text-zinc-400 tabular-nums" x-text="providerDetail?.provider?.channels?.length || 0"></span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-[13px] text-start whitespace-nowrap">
+                <thead>
+                    <tr class="text-zinc-200 border-b border-[#3D4150] font-sans bg-[#262832] text-xs font-semibold">
+                        <th class="py-2.5 px-4 text-start" x-text="t('ch_col_id')"></th>
+                        <th class="py-2.5 px-4 text-start" x-text="t('ch_col_name')"></th>
+                        <th class="py-2.5 px-4 text-end" x-text="t('ch_col_rpd')"></th>
+                        <th class="py-2.5 px-4 text-end" x-text="t('ch_col_rpm')"></th>
+                        <th class="py-2.5 px-4 text-center" x-text="t('ch_col_used')"></th>
+                        <th class="py-2.5 px-4 text-center" x-text="t('ch_col_status')"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-borderline/70 font-mono">
+                    <template x-for="ch in providerDetail?.provider?.channels" :key="ch.id">
+                        <tr class="hover:bg-elevated/50 transition-colors">
+                            <td class="py-3 px-4 text-zinc-400 tabular-nums" x-text="`#${ch.id}`"></td>
+                            <td class="py-3 px-4 font-sans font-medium text-zinc-100" x-text="ch.name"></td>
+                            <td class="py-3 px-4 text-end tabular-nums" dir="ltr">
+                                <span class="text-emerald-400 font-medium" x-text="formatNumber(ch.remaining_rpd)"></span>
+                                <span class="text-zinc-600">/</span>
+                                <span class="text-zinc-400" x-text="formatNumber(ch.limit_rpd)"></span>
+                            </td>
+                            <td class="py-3 px-4 text-end tabular-nums" dir="ltr">
+                                <span class="text-blue-400 font-medium" x-text="formatNumber(ch.remaining_minute !== undefined ? ch.remaining_minute : (ch.limit_rpm || 0))"></span>
+                                <span class="text-zinc-600">/</span>
+                                <span class="text-zinc-400" x-text="formatNumber(ch.limit_rpm || 0)"></span>
+                            </td>
+                            <td class="py-3 px-4 text-center tabular-nums text-zinc-300" x-text="`${formatNumber(ch.used_today)} ${t('ov_req_unit')}`"></td>
+                            <td class="py-3 px-4 text-center font-sans">
+                                <span class="inline-flex items-center gap-1.5 text-xs" :class="ch.status === 'Active' || ch.status === 1 ? 'text-emerald-400' : 'text-red-400'">
+                                    <span class="w-1.5 h-1.5 rounded-full" :class="ch.status === 'Active' || ch.status === 1 ? 'bg-emerald-400' : 'bg-red-400'"></span>
+                                    <span x-text="ch.status === 'Active' || ch.status === 1 ? t('ch_active') : t('ch_disabled')"></span>
+                                </span>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Provider Models -->
+    <div class="bg-surface border border-borderline rounded-lg overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-borderline flex items-center justify-between">
+            <h4 class="text-sm font-semibold text-white" x-text="t('nav_models')"></h4>
+            <span class="text-xs font-mono text-zinc-400 tabular-nums" x-text="providerDetail?.models?.length || 0"></span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-[13px] text-start whitespace-nowrap">
+                <thead>
+                    <tr class="text-zinc-200 border-b border-[#3D4150] font-sans bg-[#262832] text-xs font-semibold">
+                        <th class="py-2.5 px-4 text-start" x-text="t('mod_col_model')"></th>
+                        <th class="py-2.5 px-4 text-center" x-text="t('mod_col_tier')"></th>
+                        <th class="py-2.5 px-4 text-end" x-text="t('mod_col_ctx')"></th>
+                        <th class="py-2.5 px-4 text-end" x-text="t('mod_col_spd')"></th>
+                        <th class="py-2.5 px-4 text-end" x-text="t('mod_col_reqs')"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-borderline/70 font-mono">
+                    <template x-for="m in providerDetail?.models" :key="m.id">
+                        <tr class="hover:bg-elevated/50 transition-colors">
+                            <td class="py-2.5 px-4 text-start">
+                                <button @click="openModelDetail(m.id)" class="text-white hover:text-[#54A9FF] font-medium transition-colors" x-text="m.id"></button>
+                            </td>
+                            <td class="py-2.5 px-4 text-center" :class="m.tier === 'S' ? 'text-amber-400' : 'text-zinc-300'" x-text="m.tier"></td>
+                            <td class="py-2.5 px-4 text-end tabular-nums text-blue-400" x-text="formatContext(m.context)"></td>
+                            <td class="py-2.5 px-4 text-end tabular-nums text-emerald-400" x-text="m.speed_tps > 0 ? `${formatNumber(m.speed_tps)} T/s` : m.speed"></td>
+                            <td class="py-2.5 px-4 text-end tabular-nums text-zinc-200" x-text="formatNumber(m.reqs_today)"></td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Provider Errors -->
+    <div class="bg-surface border border-borderline rounded-lg overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-borderline">
+            <h4 class="text-sm font-semibold text-white" x-text="t('tr_errors')"></h4>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-[13px] text-start">
+                <thead>
+                    <tr class="text-zinc-200 border-b border-[#3D4150] font-sans bg-[#262832] text-xs font-semibold">
+                        <th class="py-2.5 px-4 text-start" x-text="t('tr_col_time')"></th>
+                        <th class="py-2.5 px-4 text-start" x-text="t('tr_col_ch')"></th>
+                        <th class="py-2.5 px-4 text-center" x-text="t('tr_err_code')"></th>
+                        <th class="py-2.5 px-4 text-start" x-text="t('tr_err_msg')"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-borderline/70 font-mono">
+                    <template x-for="(err, idx) in providerDetail?.recent_errors" :key="idx">
+                        <tr class="hover:bg-elevated/50 transition-colors">
+                            <td class="py-2.5 px-4 text-zinc-400 whitespace-nowrap tabular-nums" x-text="err.time"></td>
+                            <td class="py-2.5 px-4 font-sans text-zinc-200 whitespace-nowrap" x-text="err.channel"></td>
+                            <td class="py-2.5 px-4 text-center text-red-400 font-semibold tabular-nums" x-text="err.status_code"></td>
+                            <td class="py-2.5 px-4 text-zinc-300 text-xs" x-text="err.message"></td>
+                        </tr>
+                    </template>
+                    <template x-if="!providerDetail?.recent_errors?.length">
+                        <tr>
+                            <td colspan="4" class="py-8 text-center text-xs text-zinc-400 font-sans" x-text="t('tr_no_errs')"></td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
