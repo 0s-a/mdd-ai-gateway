@@ -41,6 +41,11 @@ async def models_page(request: Request):
     return _render(request, "models")
 
 
+@router.get("/routing", response_class=HTMLResponse)
+async def routing_page(request: Request):
+    return _render(request, "routing")
+
+
 @router.get("/usage", response_class=HTMLResponse)
 async def usage_page(request: Request):
     return _render(request, "usage")
@@ -49,6 +54,16 @@ async def usage_page(request: Request):
 @router.get("/traffic", response_class=HTMLResponse)
 async def traffic_page(request: Request):
     return _render(request, "traffic")
+
+
+@router.get("/tokens", response_class=HTMLResponse)
+async def tokens_page(request: Request):
+    return _render(request, "tokens")
+
+
+@router.get("/settings", response_class=HTMLResponse)
+async def settings_page(request: Request):
+    return _render(request, "settings")
 
 
 @router.get("/playground", response_class=HTMLResponse)

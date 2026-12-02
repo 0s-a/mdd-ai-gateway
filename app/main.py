@@ -9,11 +9,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.config import STATIC_DIR
+from app.core.database import init_db
 from app.routers import api, pages, v1
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    init_db()
     app.state.http_client = httpx.AsyncClient()
     yield
     await app.state.http_client.aclose()
@@ -21,7 +23,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="MDD AI Gateway Control Plane",
-    version="2.2.0",
+    version="3.0.0-dev",
     lifespan=lifespan,
 )
 

@@ -1,0 +1,76 @@
+<!-- ================= VIEW 9: API TOKENS (VIRTUAL KEYS) ================= -->
+<div x-show="currentView === 'tokens'" class="space-y-6" x-cloak>
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-borderline gap-3">
+        <div>
+            <h3 class="text-base font-semibold text-white" x-text="t('tok_title')"></h3>
+            <p class="text-xs text-zinc-400 mt-0.5" x-text="t('tok_sub')"></p>
+        </div>
+        <button @click="openNewTokenModal()" class="px-3.5 py-2 rounded-md bg-semiblue hover:bg-blue-600 text-xs font-medium text-white transition-colors shrink-0" x-text="t('tok_add')"></button>
+    </div>
+
+    <!-- Create Token Inline Panel -->
+    <div x-show="showTokenForm" class="bg-surface border border-[#3D4150] rounded-lg p-5 space-y-4">
+        <h4 class="text-sm font-semibold text-white" x-text="t('tok_new_title')"></h4>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div>
+                <label class="block text-zinc-400 mb-1.5" x-text="t('tok_name_label')"></label>
+                <input type="text" x-model="tokenForm.name" :placeholder="t('tok_name_ph')" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 text-white focus:outline-none focus:border-semiblue">
+            </div>
+            <div>
+                <label class="block text-zinc-400 mb-1.5" x-text="t('tok_models_label')"></label>
+                <input type="text" x-model="tokenForm.allowed_models" placeholder="mdd-auto,gemini-3.5-flash (optional)" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 text-white font-mono focus:outline-none focus:border-semiblue">
+            </div>
+        </div>
+        <div class="flex items-center gap-2 justify-end">
+            <button @click="showTokenForm = false" class="px-3 py-1.5 rounded-md border border-borderline bg-elevated text-xs text-zinc-300" x-text="t('cancel')"></button>
+            <button @click="createToken()" class="px-4 py-1.5 rounded-md bg-semiblue hover:bg-blue-600 text-xs font-medium text-white" x-text="t('save')"></button>
+        </div>
+    </div>
+
+    <!-- Tokens Table -->
+    <div class="bg-surface border border-borderline rounded-lg overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-[13px] text-start whitespace-nowrap">
+                <thead>
+                    <tr class="text-zinc-200 border-b border-[#3D4150] font-sans bg-[#262832] text-xs font-semibold">
+                        <th class="py-3 px-4 text-start" x-text="t('tok_col_name')"></th>
+                        <th class="py-3 px-4 text-start" x-text="t('tok_col_key')"></th>
+                        <th class="py-3 px-4 text-start" x-text="t('tok_col_models')"></th>
+                        <th class="py-3 px-4 text-end" x-text="t('us_col_reqs')"></th>
+                        <th class="py-3 px-4 text-end" x-text="t('tok_col_tokens')"></th>
+                        <th class="py-3 px-4 text-center" x-text="t('ch_col_status')"></th>
+                        <th class="py-3 px-4 text-center" x-text="t('actions')"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-borderline/70 font-mono">
+                    <template x-for="tk in tokensList" :key="tk.id">
+                        <tr class="hover:bg-elevated/50 transition-colors">
+                            <td class="py-3 px-4 font-sans font-medium text-white" x-text="tk.name"></td>
+                            <td class="py-3 px-4 text-zinc-300">
+                                <span x-text="tk.key_preview"></span>
+                                <button @click="copyText(tk.key, 'tok_' + tk.id)" class="ms-2 text-[11px] text-[#54A9FF] hover:underline" x-text="copiedKey === 'tok_' + tk.id ? t('copied') : 'Copy'"></button>
+                            </td>
+                            <td class="py-3 px-4 text-xs text-zinc-400" x-text="tk.allowed_models || t('mod_all')"></td>
+                            <td class="py-3 px-4 text-end tabular-nums text-white" x-text="formatNumber(tk.used_requests)"></td>
+                            <td class="py-3 px-4 text-end tabular-nums text-blue-400" x-text="formatNumber(tk.used_tokens)"></td>
+                            <td class="py-3 px-4 text-center font-sans">
+                                <button @click="toggleToken(tk.id)" class="inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded hover:bg-elevated" :class="tk.status === 'Active' ? 'text-emerald-400' : 'text-red-400'">
+                                    <span class="w-1.5 h-1.5 rounded-full" :class="tk.status === 'Active' ? 'bg-emerald-400' : 'bg-red-400'"></span>
+                                    <span x-text="tk.status === 'Active' ? t('ch_active') : t('ch_disabled')"></span>
+                                </button>
+                            </td>
+                            <td class="py-3 px-4 text-center font-sans">
+                                <button @click="deleteToken(tk.id)" class="text-xs text-red-400 hover:text-red-300 px-2 py-1 rounded hover:bg-elevated" x-text="t('delete')"></button>
+                            </td>
+                        </tr>
+                    </template>
+                    <template x-if="!tokensList.length">
+                        <tr>
+                            <td colspan="7" class="py-10 text-center text-xs text-zinc-500 font-sans" x-text="t('tok_empty')"></td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

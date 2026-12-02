@@ -1,0 +1,156 @@
+<!-- ================= VIEW: SMART ROUTING ENGINE ================= -->
+<div x-show="currentView === 'routing'" class="space-y-6" x-cloak>
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-borderline gap-3">
+        <div>
+            <div class="flex items-center gap-2.5">
+                <h3 class="text-base font-semibold text-white" x-text="t('sr_title')"></h3>
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    <span x-text="t('sr_active')"></span>
+                </span>
+            </div>
+            <p class="text-xs text-zinc-400 mt-0.5" x-text="t('sr_sub')"></p>
+        </div>
+        <div class="flex items-center gap-2 text-xs font-mono">
+            <button @click="fetchRoutingLogs()" class="px-3 py-1.5 rounded border border-borderline bg-elevated hover:bg-[#313440] text-zinc-200 transition-colors" x-text="t('refresh')"></button>
+            <button @click="resetCircuits()" class="px-3 py-1.5 rounded border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 transition-colors" x-text="t('sr_reset_cb')"></button>
+        </div>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="bg-surface border border-borderline rounded-lg p-4">
+            <div class="text-xs text-zinc-400 mb-1.5" x-text="t('sr_decisions')"></div>
+            <div class="text-xl font-semibold font-mono tabular-nums text-white" x-text="formatNumber(data.smart_router?.total_decisions_24h || 0)">0</div>
+        </div>
+        <div class="bg-surface border border-borderline rounded-lg p-4">
+            <div class="text-xs text-zinc-400 mb-1.5" x-text="t('sr_avg_ms')"></div>
+            <div class="text-xl font-semibold font-mono tabular-nums text-semiblue" x-text="`${data.smart_router?.avg_decision_ms || 0} ms`">0 ms</div>
+        </div>
+        <div class="bg-surface border border-borderline rounded-lg p-4">
+            <div class="text-xs text-zinc-400 mb-1.5" x-text="t('sr_failovers')"></div>
+            <div class="text-xl font-semibold font-mono tabular-nums" :class="(data.smart_router?.failover_count_24h || 0) > 0 ? 'text-amber-400' : 'text-emerald-400'" x-text="formatNumber(data.smart_router?.failover_count_24h || 0)">0</div>
+        </div>
+        <div class="bg-surface border border-borderline rounded-lg p-4">
+            <div class="text-xs text-zinc-400 mb-1.5" x-text="t('sr_circuits')"></div>
+            <div class="text-xl font-semibold font-mono tabular-nums" :class="(data.smart_router?.open_circuits || 0) > 0 ? 'text-red-400' : 'text-emerald-400'" x-text="formatNumber(data.smart_router?.open_circuits || 0)">0</div>
+        </div>
+        <div class="bg-surface border border-borderline rounded-lg p-4">
+            <div class="text-xs text-zinc-400 mb-1.5" x-text="t('sr_last_model')"></div>
+            <div class="text-sm font-semibold font-mono text-white truncate" x-text="data.smart_router?.last_resolved || t('sr_none')"></div>
+            <div class="text-[11px] font-mono text-zinc-400 mt-1 truncate" :title="data.smart_router?.last_reason || ''" x-text="data.smart_router?.last_reason || '—'"></div>
+        </div>
+    </div>
+
+    <!-- Circuit Breaker & Live TTFT Table -->
+    <div class="bg-surface border border-borderline rounded-lg overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-borderline flex items-center justify-between">
+            <h4 class="text-sm font-semibold text-white" x-text="t('sr_health_title')"></h4>
+            <span class="text-xs font-mono text-zinc-400 tabular-nums" x-text="`${data.smart_router?.model_health?.length || 0}`"></span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-[13px] text-start whitespace-nowrap">
+                <thead>
+                    <tr class="text-zinc-200 border-b border-[#3D4150] font-sans bg-[#262832] text-xs font-semibold">
+                        <th class="py-2.5 px-4 text-start font-medium" x-text="t('sr_col_model')"></th>
+                        <th class="py-2.5 px-4 text-center font-medium" x-text="t('sr_col_state')"></th>
+                        <th class="py-2.5 px-4 text-end font-medium" x-text="t('sr_col_ttft')"></th>
+                        <th class="py-2.5 px-4 text-end font-medium" x-text="t('sr_col_stats')"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-borderline/70 font-mono">
+                    <template x-for="mh in data.smart_router?.model_health" :key="mh.model">
+                        <tr class="hover:bg-elevated/50 transition-colors">
+                            <td class="py-2.5 px-4 text-start font-medium">
+                                <button @click="openModelDetail(mh.model)" class="text-white hover:text-[#54A9FF] transition-colors" x-text="mh.model"></button>
+                            </td>
+                            <td class="py-2.5 px-4 text-center">
+                                <span class="inline-flex items-center gap-1.5 text-xs font-medium" :class="mh.state === 'CLOSED' ? 'text-emerald-400' : (mh.state === 'HALF_OPEN' ? 'text-amber-400' : 'text-red-400')">
+                                    <span class="w-1.5 h-1.5 rounded-full" :class="mh.state === 'CLOSED' ? 'bg-emerald-400' : (mh.state === 'HALF_OPEN' ? 'bg-amber-400' : 'bg-red-400')"></span>
+                                    <span x-text="mh.state === 'OPEN' && mh.cooldown_rem ? `${mh.state} (${mh.cooldown_rem}s)` : mh.state"></span>
+                                </span>
+                            </td>
+                            <td class="py-2.5 px-4 text-end tabular-nums" :class="mh.ttft_ms === null ? 'text-zinc-500' : (mh.ttft_ms <= 800 ? 'text-emerald-400' : (mh.ttft_ms <= 2500 ? 'text-amber-400' : 'text-red-400'))" x-text="mh.ttft_ms !== null ? `${mh.ttft_ms} ms` : '—'"></td>
+                            <td class="py-2.5 px-4 text-end tabular-nums">
+                                <span class="text-emerald-400" x-text="mh.total_success"></span>
+                                <span class="text-zinc-600">/</span>
+                                <span :class="mh.total_failures > 0 ? 'text-red-400' : 'text-zinc-500'" x-text="mh.total_failures"></span>
+                            </td>
+                        </tr>
+                    </template>
+                    <template x-if="!data.smart_router?.model_health?.length">
+                        <tr>
+                            <td colspan="4" class="py-6 text-center text-xs text-zinc-500 font-sans" x-text="t('sr_no_health')"></td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Top Routed Models -->
+    <template x-if="data.smart_router?.top_models?.length">
+        <div class="bg-surface border border-borderline rounded-lg p-5">
+            <div class="text-xs font-medium text-zinc-400 mb-3" x-text="t('sr_top_routed')"></div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <template x-for="rm in data.smart_router.top_models" :key="rm.model">
+                    <button @click="openModelDetail(rm.model)" class="bg-elevated/40 hover:bg-elevated border border-borderline rounded-md px-3 py-2 flex items-center justify-between text-xs font-mono transition-colors">
+                        <span class="text-zinc-200 truncate max-w-[140px]" x-text="rm.model"></span>
+                        <span class="text-zinc-400 tabular-nums" x-text="formatNumber(rm.count)"></span>
+                    </button>
+                </template>
+            </div>
+        </div>
+    </template>
+
+    <!-- Live Routing Decisions Log -->
+    <div class="bg-surface border border-borderline rounded-lg overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-borderline flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h4 class="text-sm font-semibold text-white" x-text="t('sr_log_title')"></h4>
+            <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+                <input type="text" x-model="routingSearch" @input.debounce.300ms="fetchRoutingLogs()" :placeholder="t('tr_search_placeholder')" class="bg-canvas border border-borderline rounded-md px-3 py-1 text-xs font-sans text-white placeholder-zinc-500 focus:outline-none focus:border-semiblue">
+                <select x-model="routingOutcome" @change="fetchRoutingLogs()" class="bg-canvas border border-borderline rounded-md px-2.5 py-1 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
+                    <option value="all" x-text="t('tr_all')"></option>
+                    <option value="direct">Direct</option>
+                    <option value="failover">Failover</option>
+                </select>
+            </div>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-[13px] text-start whitespace-nowrap">
+                <thead>
+                    <tr class="text-zinc-200 border-b border-[#3D4150] font-sans bg-[#262832] text-xs font-semibold">
+                        <th class="py-2.5 px-4 text-start font-medium" x-text="t('tr_col_time')"></th>
+                        <th class="py-2.5 px-4 text-start font-medium" x-text="t('sr_col_req')"></th>
+                        <th class="py-2.5 px-4 text-start font-medium" x-text="t('sr_col_res')"></th>
+                        <th class="py-2.5 px-4 text-start font-medium" x-text="t('sr_col_reason')"></th>
+                        <th class="py-2.5 px-4 text-end font-medium" x-text="t('sr_col_dec_ms')"></th>
+                        <th class="py-2.5 px-4 text-center font-medium" x-text="t('sr_col_outcome')"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-borderline/70 font-mono">
+                    <template x-for="rl in routingLogs" :key="rl.id">
+                        <tr class="hover:bg-elevated/50 transition-colors">
+                            <td class="py-2.5 px-4 text-zinc-400 tabular-nums" x-text="rl.time"></td>
+                            <td class="py-2.5 px-4 text-zinc-300" x-text="rl.requested"></td>
+                            <td class="py-2.5 px-4 font-medium">
+                                <button @click="openModelDetail(rl.resolved)" class="text-white hover:text-[#54A9FF] transition-colors" x-text="rl.resolved"></button>
+                            </td>
+                            <td class="py-2.5 px-4 text-zinc-400 text-xs max-w-[320px] truncate" :title="rl.reason" x-text="rl.reason"></td>
+                            <td class="py-2.5 px-4 text-end tabular-nums text-semiblue" x-text="`${rl.decision_ms} ms`"></td>
+                            <td class="py-2.5 px-4 text-center">
+                                <span class="text-xs px-2 py-0.5 rounded font-medium" :class="rl.outcome === 'failover' ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/15 text-emerald-300'" x-text="rl.outcome"></span>
+                            </td>
+                        </tr>
+                    </template>
+                    <template x-if="!routingLogs.length">
+                        <tr>
+                            <td colspan="6" class="py-8 text-center text-xs text-zinc-500 font-sans" x-text="t('sr_no_logs')"></td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

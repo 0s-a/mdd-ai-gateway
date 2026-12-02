@@ -18,7 +18,8 @@ from pathlib import Path
 
 import httpx
 
-from app.core import metadata_loader
+from app.core import metadata_loader, settings_store
+from app.core.database import get_connection, init_db
 
 log = logging.getLogger("smart_router")
 
@@ -41,15 +42,24 @@ FAILOVER_CHAIN: dict[str, str] = {
     "openai/gpt-oss-20b":                     "gemini-3.5-flash-lite",
     "gemini-3.8-flash":                       "gemini-3.5-flash",
     "gemini-3.5-flash":                       "gemini-3.5-flash-lite",
+    "gemini-3.5-flash-lite":                  "openai/gpt-oss-120b",
     "gemma-4-31b-it":                         "gemini-3.5-flash-lite",
     "allam-2-7b":                             "gemini-3.5-flash-lite",
     "nvidia/nemotron-3-ultra-550b-a55b:free": "gemini-3.8-flash",
-    "nvidia/nemotron-3.5-lightning:free":     "gemini-3.5-flash",
-    "google/gemma-4-31b-it:free":             "gemini-3.5-flash-lite",
+    "nvidia/nemotron-3.5-lightning:free":     "google/gemma-4-31b-it:free",
+    "google/gemma-4-31b-it:free":             "qwen/qwen3.8-27b",
     "liquid/lfm-3-1.7b:free":                 "gemini-3.5-flash-lite",
 }
 
-MAX_FAILOVER_RETRIES = 2
+CROSS_PROVIDER_FALLBACKS: tuple[str, ...] = (
+    "gemini-3.5-flash-lite",
+    "openai/gpt-oss-120b",
+    "qwen/qwen3.8-27b",
+    "nvidia/nemotron-3.5-lightning:free",
+    "google/gemma-4-31b-it:free",
+)
+
+MAX_FAILOVER_RETRIES = 3
 
 # ─────────────────────── Circuit Breaker & TTFT State ───────────────────────
 
@@ -90,7 +100,8 @@ def is_model_available(model: str) -> bool:
         return True
 
     if h.state == "OPEN":
-        if (now - h.opened_at) >= CB_COOLDOWN_SEC:
+        cooldown_sec = float(settings_store.get_setting("cb_cooldown_sec") or CB_COOLDOWN_SEC)
+        if (now - h.opened_at) >= cooldown_sec:
             h.state = "HALF_OPEN"
             h.half_open_in_flight = True
             h.last_updated = time.time()
@@ -136,7 +147,8 @@ def record_failure(model: str, status_code: int = 500) -> None:
     h.last_error_code = status_code
     h.last_updated = time.time()
 
-    if h.state == "HALF_OPEN" or h.consecutive_failures >= CB_FAILURE_THRESHOLD:
+    fail_thresh = int(settings_store.get_setting("cb_failure_threshold") or CB_FAILURE_THRESHOLD)
+    if h.state == "HALF_OPEN" or h.consecutive_failures >= fail_thresh:
         h.state = "OPEN"
         h.opened_at = time.monotonic()
         h.half_open_in_flight = False
@@ -154,33 +166,14 @@ def get_model_ttft(model: str) -> float | None:
 
 # ─────────────────────── Routing Log DB ───────────────────────
 
-_DB_DIR = Path("/mnt/date/docker_compose/new-api/data")
-_ROUTING_DB = _DB_DIR / "mdd_routing.db"
 _routing_conn: sqlite3.Connection | None = None
 
 
 def _get_routing_db() -> sqlite3.Connection:
     global _routing_conn
     if _routing_conn is None:
-        _routing_conn = sqlite3.connect(str(_ROUTING_DB), check_same_thread=False)
-        _routing_conn.execute("""
-            CREATE TABLE IF NOT EXISTS routing_log (
-                id           INTEGER PRIMARY KEY AUTOINCREMENT,
-                ts           INTEGER NOT NULL,
-                requested    TEXT NOT NULL,
-                resolved     TEXT NOT NULL,
-                reason       TEXT NOT NULL,
-                est_tokens   INTEGER,
-                has_tools    INTEGER,
-                arabic_ratio REAL,
-                decision_ms  REAL,
-                outcome      TEXT DEFAULT 'pending'
-            )
-        """)
-        _routing_conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_routing_ts ON routing_log(ts)"
-        )
-        _routing_conn.commit()
+        init_db()
+        _routing_conn = get_connection()
     return _routing_conn
 
 
@@ -273,10 +266,9 @@ def arabic_ratio(messages: list[dict]) -> float:
 # ─────────────────────── قراءة حصص Groq من DB ───────────────────────
 
 def _read_groq_tpm_used() -> int:
-    """تقدير TPM المستخدمة لـ Groq من آخر دقيقة."""
+    """Estimate Groq TPM used in the last 60 seconds from mdd_gateway.db."""
     try:
-        db_path = "/mnt/date/docker_compose/new-api/data/one-api.db"
-        conn = sqlite3.connect(db_path, check_same_thread=False, timeout=2.0)
+        conn = get_connection()
         since = int(time.time()) - 60
         cur = conn.execute(
             """SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) FROM logs
@@ -294,6 +286,18 @@ def _read_groq_tpm_used() -> int:
 
 # ─────────────────────── فحص الصحة و TTFT للمرشح ───────────────────────
 
+def pick_healthy_fallback(exclude: set[str] | None = None) -> str:
+    """Selects the first available cross-provider fallback model not in `exclude`."""
+    skip = exclude or set()
+    for m in CROSS_PROVIDER_FALLBACKS:
+        if m not in skip and is_model_available(m):
+            return m
+    for m in CROSS_PROVIDER_FALLBACKS:
+        if m not in skip:
+            return m
+    return "openai/gpt-oss-120b"
+
+
 def _select_healthy_model(candidate: str, base_reason: str) -> tuple[str, str]:
     """
     يتحقق من:
@@ -306,8 +310,8 @@ def _select_healthy_model(candidate: str, base_reason: str) -> tuple[str, str]:
     while not is_model_available(current):
         nxt = FAILOVER_CHAIN.get(current)
         if not nxt or nxt in visited:
-            # كل البدائل مفتوحة — نرجع آخر ملجأ
-            return "gemini-3.5-flash-lite", f"circuit_open({candidate}) → gemini-3.5-flash-lite"
+            alt_fb = pick_healthy_fallback(exclude=visited)
+            return alt_fb, f"circuit_open({candidate}) → {alt_fb}"
         visited.add(nxt)
         current = nxt
 
@@ -317,7 +321,8 @@ def _select_healthy_model(candidate: str, base_reason: str) -> tuple[str, str]:
     # فحص TTFT: هل النموذج المختار متباطئ مقارنة بالبديل؟
     cand_ttft = get_model_ttft(current)
     alt = FAILOVER_CHAIN.get(current)
-    if cand_ttft and cand_ttft > TTFT_SLOW_THRESHOLD_MS and alt and is_model_available(alt):
+    slow_thresh = float(settings_store.get_setting("ttft_slow_threshold_ms") or TTFT_SLOW_THRESHOLD_MS)
+    if cand_ttft and cand_ttft > slow_thresh and alt and is_model_available(alt):
         alt_ttft = get_model_ttft(alt)
         if alt_ttft is not None and (alt_ttft * 2.0) < cand_ttft:
             return alt, f"ttft_bypass({current}:{int(cand_ttft)}ms → {alt}:{int(alt_ttft)}ms)"
@@ -377,16 +382,18 @@ async def pick_model(
         )
         return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0)
 
-    if est_tokens > LARGE_CTX_THRESHOLD:
+    large_ctx = int(settings_store.get_setting("large_ctx_threshold") or LARGE_CTX_THRESHOLD)
+    if est_tokens > large_ctx:
         model, reason = _select_healthy_model(
             "gemini-3.5-flash",
-            f"large_ctx ({est_tokens}t > {LARGE_CTX_THRESHOLD}) → gemini-3.5-flash",
+            f"large_ctx ({est_tokens}t > {large_ctx}) → gemini-3.5-flash",
         )
         return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0)
 
     loop = asyncio.get_event_loop()
     groq_tpm = await loop.run_in_executor(None, _read_groq_tpm_used)
-    groq_tpm_ok = groq_tpm < GROQ_TPM_SAFE_LIMIT
+    groq_safe = int(settings_store.get_setting("groq_tpm_safe_limit") or GROQ_TPM_SAFE_LIMIT)
+    groq_tpm_ok = groq_tpm < groq_safe
 
     if wants_json and est_tokens < MEDIUM_CTX_THRESHOLD and groq_tpm_ok and _supports_cap("qwen/qwen3.8-27b", "structured_outputs"):
         model, reason = _select_healthy_model(
@@ -451,16 +458,17 @@ def _finalize(
 
 # ─────────────────────── Failover ───────────────────────
 
-def get_failover(model: str) -> str | None:
-    """يعيد أول نموذج بديل متاح غير مفتوح الدائرة."""
+def get_failover(model: str, exclude: set[str] | None = None) -> str | None:
+    """Returns the first healthy cross-provider fallback not equal to `model` or in `exclude`."""
+    skip = set(exclude or set()) | {model}
     nxt = FAILOVER_CHAIN.get(model)
     visited = {model}
     while nxt and nxt not in visited:
-        if is_model_available(nxt):
+        if nxt not in skip and is_model_available(nxt):
             return nxt
         visited.add(nxt)
         nxt = FAILOVER_CHAIN.get(nxt)
-    return FAILOVER_CHAIN.get(model)
+    return pick_healthy_fallback(exclude=skip)
 
 
 # ─────────────────────── إحصاءات الداشبورد ───────────────────────
