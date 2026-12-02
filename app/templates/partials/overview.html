@@ -89,107 +89,26 @@
 
             <div class="pt-4 border-t border-borderline text-xs text-zinc-400 flex justify-between font-mono">
                 <span x-text="`${t('ov_routing_sys')}:`"></span>
-                <span class="text-zinc-200 font-medium">mdd-auto + Round-Robin</span>
+                <button @click="switchView('routing')" class="text-[#54A9FF] hover:underline font-medium">mdd-auto + Round-Robin →</button>
             </div>
         </div>
     </div>
 
-    <!-- Smart Router (mdd-auto) Widget -->
-    <div class="bg-surface border border-borderline rounded-lg p-6">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b border-borderline">
+    <!-- Compact Smart Router Shortcut Card -->
+    <div class="bg-surface border border-borderline rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-center gap-4">
+            <div class="w-9 h-9 rounded-md bg-semiblue/15 border border-semiblue/30 flex items-center justify-center text-[#54A9FF] shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path></svg>
+            </div>
             <div>
-                <h3 class="text-sm font-semibold text-white" x-text="t('sr_title')"></h3>
-                <p class="text-xs text-zinc-400 mt-0.5" x-text="t('sr_sub')"></p>
-            </div>
-            <div class="flex items-center gap-2 text-xs font-mono text-zinc-300">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                <span x-text="t('sr_active')"></span>
-            </div>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-5">
-            <div class="bg-elevated/60 border border-borderline rounded-md p-4">
-                <div class="text-xs text-zinc-400 mb-1.5" x-text="t('sr_decisions')"></div>
-                <div class="text-xl font-semibold font-mono tabular-nums text-white" x-text="formatNumber(data.smart_router?.total_decisions_24h || 0)">0</div>
-            </div>
-
-            <div class="bg-elevated/60 border border-borderline rounded-md p-4">
-                <div class="text-xs text-zinc-400 mb-1.5" x-text="t('sr_avg_ms')"></div>
-                <div class="text-xl font-semibold font-mono tabular-nums text-semiblue" x-text="`${data.smart_router?.avg_decision_ms || 0} ms`">0 ms</div>
-            </div>
-
-            <div class="bg-elevated/60 border border-borderline rounded-md p-4">
-                <div class="text-xs text-zinc-400 mb-1.5" x-text="t('sr_failovers')"></div>
-                <div class="text-xl font-semibold font-mono tabular-nums" :class="(data.smart_router?.failover_count_24h || 0) > 0 ? 'text-amber-400' : 'text-emerald-400'" x-text="formatNumber(data.smart_router?.failover_count_24h || 0)">0</div>
-            </div>
-
-            <div class="bg-elevated/60 border border-borderline rounded-md p-4">
-                <div class="text-xs text-zinc-400 mb-1.5" x-text="t('sr_circuits')"></div>
-                <div class="text-xl font-semibold font-mono tabular-nums" :class="(data.smart_router?.open_circuits || 0) > 0 ? 'text-red-400' : 'text-emerald-400'" x-text="formatNumber(data.smart_router?.open_circuits || 0)">0</div>
-            </div>
-
-            <div class="bg-elevated/60 border border-borderline rounded-md p-4">
-                <div class="text-xs text-zinc-400 mb-1.5" x-text="t('sr_last_model')"></div>
-                <div class="text-sm font-semibold font-mono text-white truncate" x-text="data.smart_router?.last_resolved || t('sr_none')"></div>
-                <div class="text-[11px] font-mono text-zinc-400 mt-1 truncate" :title="data.smart_router?.last_reason || ''" x-text="data.smart_router?.last_reason || '—'"></div>
-            </div>
-        </div>
-
-        <!-- Circuit Breaker & Live TTFT Table -->
-        <div class="pt-4 border-t border-borderline mb-5">
-            <div class="text-xs font-medium text-zinc-400 mb-3" x-text="t('sr_health_title')"></div>
-            <div class="border border-borderline rounded-md overflow-hidden">
-                <div class="overflow-x-auto">
-                    <table class="w-full text-[13px] text-start whitespace-nowrap">
-                        <thead>
-                            <tr class="text-zinc-200 border-b border-[#3D4150] font-sans bg-[#262832] text-xs font-semibold">
-                                <th class="py-2.5 px-4 text-start font-medium" x-text="t('sr_col_model')"></th>
-                                <th class="py-2.5 px-4 text-center font-medium" x-text="t('sr_col_state')"></th>
-                                <th class="py-2.5 px-4 text-end font-medium" x-text="t('sr_col_ttft')"></th>
-                                <th class="py-2.5 px-4 text-end font-medium" x-text="t('sr_col_stats')"></th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-borderline/70 font-mono">
-                            <template x-for="mh in data.smart_router?.model_health" :key="mh.model">
-                                <tr class="hover:bg-elevated/50 transition-colors">
-                                    <td class="py-2.5 px-4 text-start font-medium text-white" x-text="mh.model"></td>
-                                    <td class="py-2.5 px-4 text-center">
-                                        <span class="inline-flex items-center gap-1.5 text-xs font-medium" :class="mh.state === 'CLOSED' ? 'text-emerald-400' : (mh.state === 'HALF_OPEN' ? 'text-amber-400' : 'text-red-400')">
-                                            <span class="w-1.5 h-1.5 rounded-full" :class="mh.state === 'CLOSED' ? 'bg-emerald-400' : (mh.state === 'HALF_OPEN' ? 'bg-amber-400' : 'bg-red-400')"></span>
-                                            <span x-text="mh.state === 'OPEN' && mh.cooldown_rem ? `${mh.state} (${mh.cooldown_rem}s)` : mh.state"></span>
-                                        </span>
-                                    </td>
-                                    <td class="py-2.5 px-4 text-end tabular-nums" :class="mh.ttft_ms === null ? 'text-zinc-500' : (mh.ttft_ms <= 800 ? 'text-emerald-400' : (mh.ttft_ms <= 2500 ? 'text-amber-400' : 'text-red-400'))" x-text="mh.ttft_ms !== null ? `${mh.ttft_ms} ms` : '—'"></td>
-                                    <td class="py-2.5 px-4 text-end tabular-nums">
-                                        <span class="text-emerald-400" x-text="mh.total_success"></span>
-                                        <span class="text-zinc-600">/</span>
-                                        <span :class="mh.total_failures > 0 ? 'text-red-400' : 'text-zinc-500'" x-text="mh.total_failures"></span>
-                                    </td>
-                                </tr>
-                            </template>
-                            <template x-if="!data.smart_router?.model_health?.length">
-                                <tr>
-                                    <td colspan="4" class="py-5 text-center text-xs text-zinc-500 font-sans" x-text="t('sr_no_health')"></td>
-                                </tr>
-                            </template>
-                        </tbody>
-                    </table>
+                <div class="text-sm font-semibold text-white" x-text="t('sr_title')"></div>
+                <div class="text-xs text-zinc-400 font-mono mt-0.5 flex flex-wrap gap-x-4 gap-y-1">
+                    <span><span x-text="t('sr_decisions')"></span>: <strong class="text-zinc-200 tabular-nums" x-text="formatNumber(data.smart_router?.total_decisions_24h || 0)">0</strong></span>
+                    <span><span x-text="t('sr_failovers')"></span>: <strong class="text-amber-400 tabular-nums" x-text="formatNumber(data.smart_router?.failover_count_24h || 0)">0</strong></span>
+                    <span><span x-text="t('sr_circuits')"></span>: <strong :class="(data.smart_router?.open_circuits || 0) > 0 ? 'text-red-400' : 'text-emerald-400'" class="tabular-nums" x-text="formatNumber(data.smart_router?.open_circuits || 0)">0</strong></span>
                 </div>
             </div>
         </div>
-
-        <template x-if="data.smart_router?.top_models?.length">
-            <div class="pt-4 border-t border-borderline">
-                <div class="text-xs font-medium text-zinc-400 mb-3" x-text="t('sr_top_routed')"></div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                    <template x-for="rm in data.smart_router.top_models" :key="rm.model">
-                        <div class="bg-elevated/40 border border-borderline rounded-md px-3 py-2 flex items-center justify-between text-xs font-mono">
-                            <span class="text-zinc-200 truncate max-w-[140px]" x-text="rm.model"></span>
-                            <span class="text-zinc-400 tabular-nums" x-text="formatNumber(rm.count)"></span>
-                        </div>
-                    </template>
-                </div>
-            </div>
-        </template>
+        <button @click="switchView('routing')" class="px-4 py-2 rounded-md bg-semiblue hover:bg-blue-600 text-white text-xs font-medium transition-colors shrink-0" x-text="t('sr_open_console')"></button>
     </div>
 </div>

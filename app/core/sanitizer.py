@@ -7,6 +7,8 @@
 import re
 from copy import deepcopy
 
+from app.core import settings_store
+
 _SECRET_PATTERNS = (
     re.compile(r"\bAIza[0-9A-Za-z\-_]{30,}\b"),
     re.compile(r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_\-]{20,}\b"),
@@ -40,19 +42,20 @@ def sanitize_chat_payload(payload: dict) -> dict:
                 m.pop("reasoning", None)
 
             # حجب المفاتيح السرية في النصوص قبل الإرسال
-            content = m.get("content")
-            if isinstance(content, str):
-                m["content"] = _redact_secrets(content)
-            elif isinstance(content, list):
-                new_parts = []
-                for part in content:
-                    if isinstance(part, dict) and isinstance(part.get("text"), str):
-                        p = dict(part)
-                        p["text"] = _redact_secrets(p["text"])
-                        new_parts.append(p)
-                    else:
-                        new_parts.append(part)
-                m["content"] = new_parts
+            if settings_store.get_setting("secret_redaction_enabled"):
+                content = m.get("content")
+                if isinstance(content, str):
+                    m["content"] = _redact_secrets(content)
+                elif isinstance(content, list):
+                    new_parts = []
+                    for part in content:
+                        if isinstance(part, dict) and isinstance(part.get("text"), str):
+                            p = dict(part)
+                            p["text"] = _redact_secrets(p["text"])
+                            new_parts.append(p)
+                        else:
+                            new_parts.append(part)
+                    m["content"] = new_parts
 
             sanitized_messages.append(m)
         clean["messages"] = sanitized_messages

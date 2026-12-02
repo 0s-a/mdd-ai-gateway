@@ -1,0 +1,84 @@
+<!-- ================= VIEW 10: GATEWAY SETTINGS ================= -->
+<div x-show="currentView === 'settings'" class="space-y-6" x-cloak>
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-borderline gap-3">
+        <div>
+            <h3 class="text-base font-semibold text-white" x-text="t('set_title')"></h3>
+            <p class="text-xs text-zinc-400 mt-0.5" x-text="t('set_sub')"></p>
+        </div>
+        <div class="flex items-center gap-3">
+            <span x-show="settingsSaved" class="text-xs font-mono text-emerald-400" x-text="t('set_saved_ok')"></span>
+            <button @click="saveSettings()" class="px-4 py-2 rounded-md bg-semiblue hover:bg-blue-600 text-xs font-medium text-white transition-colors" x-text="t('save')"></button>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Smart Router -->
+        <div class="bg-surface border border-borderline rounded-lg p-6 space-y-4">
+            <h4 class="text-sm font-semibold text-white border-b border-borderline pb-2.5" x-text="t('set_router_sec')"></h4>
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block text-zinc-400 mb-1" x-text="t('set_large_ctx')"></label>
+                    <input type="number" x-model.number="settingsForm.large_ctx_threshold" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
+                </div>
+                <div>
+                    <label class="block text-zinc-400 mb-1" x-text="t('set_groq_tpm')"></label>
+                    <input type="number" x-model.number="settingsForm.groq_tpm_safe_limit" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
+                </div>
+                <div>
+                    <label class="block text-zinc-400 mb-1" x-text="t('set_ttft_slow')"></label>
+                    <input type="number" x-model.number="settingsForm.ttft_slow_threshold_ms" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
+                </div>
+            </div>
+        </div>
+
+        <!-- Circuit Breaker & Cache & Security -->
+        <div class="space-y-6">
+            <div class="bg-surface border border-borderline rounded-lg p-6 space-y-4">
+                <h4 class="text-sm font-semibold text-white border-b border-borderline pb-2.5" x-text="t('set_cb_cache_sec')"></h4>
+                <div class="grid grid-cols-2 gap-3 text-xs">
+                    <div>
+                        <label class="block text-zinc-400 mb-1" x-text="t('set_cb_fails')"></label>
+                        <input type="number" x-model.number="settingsForm.cb_failure_threshold" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
+                    </div>
+                    <div>
+                        <label class="block text-zinc-400 mb-1" x-text="t('set_cb_cool')"></label>
+                        <input type="number" x-model.number="settingsForm.cb_cooldown_sec" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3 text-xs pt-2">
+                    <label class="flex items-center gap-2.5 text-zinc-200 cursor-pointer">
+                        <input type="checkbox" x-model="settingsForm.cache_enabled" class="rounded border-borderline bg-canvas text-semiblue">
+                        <span x-text="t('set_cache_on')"></span>
+                    </label>
+                    <div>
+                        <label class="block text-zinc-400 mb-1" x-text="t('set_cache_ttl')"></label>
+                        <input type="number" x-model.number="settingsForm.cache_ttl_sec" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-surface border border-borderline rounded-lg p-6 space-y-3">
+                <h4 class="text-sm font-semibold text-white border-b border-borderline pb-2.5" x-text="t('set_security_sec')"></h4>
+                <label class="flex items-center gap-2.5 text-xs text-zinc-200 cursor-pointer">
+                    <input type="checkbox" x-model="settingsForm.secret_redaction_enabled" class="rounded border-borderline bg-canvas text-semiblue">
+                    <span x-text="t('set_redact')"></span>
+                </label>
+                <label class="flex items-center gap-2.5 text-xs text-zinc-200 cursor-pointer">
+                    <input type="checkbox" x-model="settingsForm.require_valid_token" class="rounded border-borderline bg-canvas text-semiblue">
+                    <span x-text="t('set_strict_auth')"></span>
+                </label>
+            </div>
+
+            <!-- System Maintenance -->
+            <div class="bg-surface border border-borderline rounded-lg p-6 space-y-3">
+                <h4 class="text-sm font-semibold text-white border-b border-borderline pb-2.5" x-text="t('set_maint_sec')"></h4>
+                <div class="grid grid-cols-2 gap-2.5 text-xs font-mono">
+                    <button @click="resetCircuits()" class="px-3 py-2 rounded border border-borderline bg-elevated hover:bg-[#313440] text-zinc-200 transition-colors" x-text="t('sr_reset_cb')"></button>
+                    <button @click="clearCache()" class="px-3 py-2 rounded border border-borderline bg-elevated hover:bg-[#313440] text-zinc-200 transition-colors" x-text="t('set_clear_cache')"></button>
+                    <button @click="rebuildRegistry()" class="px-3 py-2 rounded border border-borderline bg-elevated hover:bg-[#313440] text-[#54A9FF] transition-colors" x-text="t('set_rebuild_reg')"></button>
+                    <button @click="pruneLogs()" class="px-3 py-2 rounded border border-borderline bg-elevated hover:bg-[#313440] text-amber-300 transition-colors" x-text="t('set_prune_logs')"></button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

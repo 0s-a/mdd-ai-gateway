@@ -12,9 +12,39 @@
                 <button @click="fetchUsage(7)" :class="usageDays === 7 && !usageDate ? 'bg-semiblue text-white font-medium' : 'text-zinc-400 hover:text-white'" class="px-3 py-1 rounded transition-colors" x-text="t('us_7d')"></button>
                 <button @click="fetchUsage(30)" :class="usageDays === 30 && !usageDate ? 'bg-semiblue text-white font-medium' : 'text-zinc-400 hover:text-white'" class="px-3 py-1 rounded transition-colors" x-text="t('us_30d')"></button>
             </div>
-            <input type="date" x-model="usageDate" @change="fetchUsageByDate(usageDate)" :title="t('us_pick_day')" class="bg-surface border border-borderline rounded-md px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-semiblue [color-scheme:dark]">
+            <div class="flex items-center gap-1 bg-surface border border-borderline rounded-md p-1">
+                <button @click="stepUsageDay(-1)" class="px-2 py-1 rounded text-zinc-300 hover:bg-elevated hover:text-white transition-colors" :title="t('us_prev_day')">◀</button>
+                <input type="date" x-model="usageDate" @change="fetchUsageByDate(usageDate)" :title="t('us_pick_day')" class="bg-transparent px-1.5 py-0.5 text-xs text-zinc-200 focus:outline-none [color-scheme:dark]">
+                <button @click="stepUsageDay(1)" class="px-2 py-1 rounded text-zinc-300 hover:bg-elevated hover:text-white transition-colors" :title="t('us_next_day')">▶</button>
+            </div>
+            <button @click="exportUsageCsv()" class="px-2.5 py-1.5 rounded-md border border-borderline bg-elevated hover:bg-[#313440] text-zinc-200 transition-colors" x-text="t('tr_export_csv')"></button>
         </div>
     </div>
+
+    <!-- Specific Day Insights Banner -->
+    <template x-if="usageData.selected_date || usageDays === 1">
+        <div class="bg-surface border border-semiblue/30 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+            <div class="flex flex-wrap items-center gap-4">
+                <span class="text-[#54A9FF] font-semibold">
+                    <span x-text="t('us_day_focus')"></span>:
+                    <span x-text="usageData.selected_date || todayDateStr()"></span>
+                </span>
+                <span class="text-zinc-400">
+                    <span x-text="t('us_peak_hour')"></span>:
+                    <strong class="text-zinc-200 tabular-nums" x-text="usageData.summary?.peak_hour ? `${usageData.summary.peak_hour.hour} (${formatNumber(usageData.summary.peak_hour.requests)})` : '--'"></strong>
+                </span>
+                <span class="text-zinc-400">
+                    <span x-text="t('ov_success_rate')"></span>:
+                    <strong class="text-emerald-400 tabular-nums" x-text="`${usageData.summary?.success_rate ?? 100}%`"></strong>
+                    <span class="text-red-400 tabular-nums" x-show="(usageData.summary?.errors_count || 0) > 0" x-text="`(${usageData.summary.errors_count} err)`"></span>
+                </span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button @click="goToTrafficDate(usageData.selected_date || todayDateStr())" class="px-2.5 py-1 rounded border border-semiblue/40 bg-semiblue/15 hover:bg-semiblue/25 text-[#54A9FF] transition-colors" x-text="t('us_view_day_logs')"></button>
+                <button x-show="usageData.selected_date" @click="fetchUsage(7)" class="px-2.5 py-1 rounded border border-borderline bg-elevated hover:bg-[#313440] text-zinc-300 transition-colors" x-text="t('us_back_7d')"></button>
+            </div>
+        </div>
+    </template>
 
     <!-- KPI Cards -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -25,7 +55,10 @@
         </div>
 
         <div class="bg-surface border border-borderline rounded-lg p-5">
-            <div class="text-xs font-medium text-zinc-400 mb-2" x-text="t('us_total_tokens')"></div>
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-medium text-zinc-400" x-text="t('us_total_tokens')"></span>
+                <span class="text-[11px] font-mono text-zinc-400 tabular-nums" x-text="`${formatNumber(usageData.summary?.avg_tokens_per_req || 0)} ${t('us_avg_tok_req')}`"></span>
+            </div>
             <div class="text-2xl font-semibold font-mono tabular-nums text-blue-400" x-text="formatNumber(usageData.summary?.total_tokens || 0)">0</div>
             <div class="mt-2.5 text-xs text-zinc-400 flex justify-between font-mono">
                 <span><span x-text="t('ov_input')"></span>: <strong class="text-zinc-200 tabular-nums" x-text="formatNumber(usageData.summary?.prompt_tokens || 0)"></strong></span>
@@ -154,6 +187,43 @@
                     <template x-if="!usageData.by_model?.length">
                         <tr>
                             <td colspan="7" class="py-10 text-center text-xs text-zinc-500 font-sans" x-text="t('us_no_data')"></td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Usage By Channel Table -->
+    <div class="bg-surface border border-borderline rounded-lg overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-borderline flex items-center justify-between">
+            <h4 class="text-sm font-semibold text-white" x-text="t('us_by_channel')"></h4>
+            <span class="text-xs font-mono text-zinc-400 tabular-nums" x-text="`${usageData.by_channel?.length || 0}`"></span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-[13px] text-start whitespace-nowrap">
+                <thead>
+                    <tr class="text-zinc-200 border-b border-[#3D4150] font-sans bg-[#262832] text-xs font-semibold">
+                        <th class="py-3 px-4 text-start font-medium" x-text="t('tr_col_ch')"></th>
+                        <th class="py-3 px-4 text-start font-medium" x-text="t('mod_col_prov')"></th>
+                        <th class="py-3 px-4 text-end font-medium" x-text="t('us_col_reqs')"></th>
+                        <th class="py-3 px-4 text-end font-medium" x-text="t('tr_total_toks')"></th>
+                        <th class="py-3 px-4 text-end font-medium" x-text="t('tr_col_lat')"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-borderline/70 font-mono">
+                    <template x-for="ch in usageData.by_channel" :key="ch.channel">
+                        <tr class="hover:bg-elevated/50 transition-colors">
+                            <td class="py-2.5 px-4 font-sans text-zinc-100 font-medium" x-text="ch.channel"></td>
+                            <td class="py-2.5 px-4 font-sans text-zinc-300" x-text="ch.provider"></td>
+                            <td class="py-2.5 px-4 text-end tabular-nums text-white font-medium" x-text="formatNumber(ch.requests)"></td>
+                            <td class="py-2.5 px-4 text-end tabular-nums text-blue-400" x-text="formatNumber(ch.total_tokens)"></td>
+                            <td class="py-2.5 px-4 text-end tabular-nums text-zinc-300" x-text="formatLatency(ch.avg_latency_sec)"></td>
+                        </tr>
+                    </template>
+                    <template x-if="!usageData.by_channel?.length">
+                        <tr>
+                            <td colspan="5" class="py-8 text-center text-xs text-zinc-500 font-sans" x-text="t('us_no_data')"></td>
                         </tr>
                     </template>
                 </tbody>

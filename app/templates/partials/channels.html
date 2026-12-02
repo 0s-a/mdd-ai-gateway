@@ -15,6 +15,53 @@
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                 <span x-text="`${data.telemetry?.active_channels || 0} ${t('ov_active_ch')} ${data.telemetry?.total_channels || 0}`"></span>
             </div>
+            <button @click="openChannelModal()" class="px-3 py-1.5 rounded-md bg-semiblue hover:bg-blue-600 text-xs font-medium text-white transition-colors" x-text="t('ch_add')"></button>
+        </div>
+    </div>
+
+    <!-- Add / Edit Channel Modal -->
+    <div x-show="showChannelModal" class="bg-surface border border-[#3D4150] rounded-lg p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-borderline pb-3">
+            <h4 class="text-sm font-semibold text-white" x-text="channelForm.id ? t('ch_edit_title') : t('ch_add_title')"></h4>
+            <button @click="showChannelModal = false" class="text-xs text-zinc-400 hover:text-white">✕</button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+            <div>
+                <label class="block text-zinc-400 mb-1" x-text="t('ch_col_name')"></label>
+                <input type="text" x-model="channelForm.name" placeholder="[Gemini #10] ..." class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 text-white focus:outline-none focus:border-semiblue">
+            </div>
+            <div>
+                <label class="block text-zinc-400 mb-1" x-text="t('mod_col_prov')"></label>
+                <select x-model.number="channelForm.type" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 text-white focus:outline-none focus:border-semiblue">
+                    <option value="24">Google Gemini (24)</option>
+                    <option value="1">Groq Cloud (1)</option>
+                    <option value="20">OpenRouter (20)</option>
+                    <option value="99">Custom / Ollama (99)</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-zinc-400 mb-1">API Key</label>
+                <input type="password" x-model="channelForm.key" :placeholder="channelForm.id ? '(leave blank to keep)' : 'AIza... / gsk_... / sk-or-...'" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
+            </div>
+            <div>
+                <label class="block text-zinc-400 mb-1">Base URL (optional)</label>
+                <input type="text" x-model="channelForm.base_url" placeholder="https://api.deepseek.com/v1" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
+            </div>
+            <div>
+                <label class="block text-zinc-400 mb-1">RPM / RPD</label>
+                <div class="flex gap-2">
+                    <input type="number" x-model.number="channelForm.rpm_limit" placeholder="15" class="w-1/2 bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
+                    <input type="number" x-model.number="channelForm.rpd_limit" placeholder="1500" class="w-1/2 bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
+                </div>
+            </div>
+            <div>
+                <label class="block text-zinc-400 mb-1" x-text="t('nav_models')"></label>
+                <input type="text" x-model="channelForm.models" placeholder="gemini-3.5-flash,gemini-3.5-flash-lite" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
+            </div>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+            <button @click="showChannelModal = false" class="px-3 py-1.5 rounded-md border border-borderline bg-elevated text-xs text-zinc-300" x-text="t('cancel')"></button>
+            <button @click="saveChannel()" class="px-4 py-1.5 rounded-md bg-semiblue hover:bg-blue-600 text-xs font-medium text-white" x-text="t('save')"></button>
         </div>
     </div>
 
@@ -97,7 +144,10 @@
                 <div>
                     <div class="text-xs font-medium text-zinc-400 mb-2.5 flex items-center justify-between">
                         <span x-text="t('ch_accounts_list')"></span>
-                        <span class="text-[11px] font-mono text-zinc-500" x-text="name.includes('Gemini') ? t('ch_rr_badge') : t('ch_direct_badge')"></span>
+                        <div class="flex items-center gap-3">
+                            <button @click="testAllChannels(prov.channels)" class="text-[11px] font-mono px-2.5 py-1 rounded border border-borderline bg-elevated hover:bg-[#313440] text-zinc-200 transition-colors" x-text="t('ch_test_all')"></button>
+                            <span class="text-[11px] font-mono text-zinc-500" x-text="name.includes('Gemini') ? t('ch_rr_badge') : t('ch_direct_badge')"></span>
+                        </div>
                     </div>
 
                     <div class="border border-borderline rounded-md overflow-hidden">
@@ -123,6 +173,7 @@
                                             <span class="text-[10px] ms-1" x-show="channelsSortCol === 'used_today'" x-text="channelsSortDir === 'asc' ? '▲' : '▼'"></span>
                                         </th>
                                         <th class="py-2.5 px-4 font-medium text-center" x-text="t('ch_col_status')"></th>
+                                        <th class="py-2.5 px-4 font-medium text-center" x-text="t('actions')"></th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-borderline/70 font-mono">
@@ -143,16 +194,23 @@
                                             </td>
                                             <td class="py-3 px-4 text-center tabular-nums" :class="ch.used_today > 0 ? 'text-zinc-200 font-medium' : 'text-zinc-500'" x-text="`${formatNumber(ch.used_today)} ${t('ov_req_unit')}`"></td>
                                             <td class="py-3 px-4 text-center font-sans">
-                                                <span class="inline-flex items-center gap-1.5 text-xs font-medium" :class="ch.status === 'Active' || ch.status === 1 ? 'text-zinc-200' : 'text-red-400'">
+                                                <button @click="toggleChannelStatus(ch.id)" class="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded hover:bg-elevated transition-colors" :class="ch.status === 'Active' || ch.status === 1 ? 'text-zinc-200' : 'text-red-400'">
                                                     <span class="w-1.5 h-1.5 rounded-full" :class="ch.status === 'Active' || ch.status === 1 ? 'bg-emerald-400' : 'bg-red-400'"></span>
                                                     <span x-text="ch.status === 'Active' || ch.status === 1 ? t('ch_active') : t('ch_disabled')"></span>
-                                                </span>
+                                                </button>
+                                            </td>
+                                            <td class="py-3 px-4 text-center font-sans">
+                                                <div class="inline-flex items-center gap-1.5 text-xs">
+                                                    <button @click="testChannel(ch.id)" class="px-2 py-1 rounded bg-elevated hover:bg-[#313440] text-zinc-200 transition-colors" x-text="channelTests[ch.id]?.loading ? '...' : (channelTests[ch.id]?.label || 'Test')"></button>
+                                                    <button @click="openChannelModal(ch)" class="px-2 py-1 rounded bg-elevated hover:bg-[#313440] text-[#54A9FF] transition-colors" x-text="t('edit')"></button>
+                                                    <button @click="deleteChannel(ch.id)" class="px-2 py-1 rounded bg-elevated hover:bg-[#313440] text-red-400 transition-colors" x-text="t('delete')"></button>
+                                                </div>
                                             </td>
                                         </tr>
                                     </template>
                                     <template x-if="!filteredChannels(prov.channels).length">
                                         <tr>
-                                            <td colspan="6" class="py-6 text-center text-xs text-zinc-500 font-sans" x-text="t('ch_no_match')"></td>
+                                            <td colspan="7" class="py-6 text-center text-xs text-zinc-500 font-sans" x-text="t('ch_no_match')"></td>
                                         </tr>
                                     </template>
                                 </tbody>
