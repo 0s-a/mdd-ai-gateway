@@ -112,8 +112,8 @@
                 <input type="text" x-model="routingSearch" @input.debounce.300ms="fetchRoutingLogs()" :placeholder="t('tr_search_placeholder')" class="bg-canvas border border-borderline rounded-md px-3 py-1 text-xs font-sans text-white placeholder-zinc-500 focus:outline-none focus:border-semiblue">
                 <select x-model="routingOutcome" @change="fetchRoutingLogs()" class="bg-canvas border border-borderline rounded-md px-2.5 py-1 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
                     <option value="all" x-text="t('tr_all')"></option>
-                    <option value="direct">Direct</option>
-                    <option value="failover">Failover</option>
+                    <option value="direct" x-text="t('sr_direct')"></option>
+                    <option value="failover" x-text="t('sr_failover')"></option>
                 </select>
             </div>
         </div>

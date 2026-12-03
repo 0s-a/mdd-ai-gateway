@@ -172,7 +172,7 @@
     <div x-show="modelDetailTab === 'params'" class="space-y-6">
         <div class="bg-surface border border-borderline rounded-lg p-6 space-y-3">
             <div class="flex items-center justify-between">
-                <h4 class="text-sm font-semibold text-white">API Quickstart (cURL)</h4>
+                <h4 class="text-sm font-semibold text-white" x-text="t('det_quickstart')"></h4>
                 <button @click="copyModelCurl(modelDetail?.id)" class="text-xs font-mono text-[#54A9FF] hover:underline" x-text="copiedCurl ? t('copied') : 'Copy'"></button>
             </div>
             <pre class="bg-canvas border border-borderline rounded-md p-4 text-xs font-mono text-zinc-300 overflow-x-auto leading-relaxed" dir="ltr" x-text="`curl ${window.location.origin}/v1/chat/completions \\\n  -H &quot;Authorization: Bearer sk-madad&quot; \\\n  -H &quot;Content-Type: application/json&quot; \\\n  -d '{&quot;model&quot;:&quot;${modelDetail?.id || ''}&quot;,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Hello&quot;}]}'`"></pre>
@@ -182,12 +182,12 @@
             <div class="px-5 py-3.5 border-b border-borderline"><h4 class="text-sm font-semibold text-white" x-text="t('det_tab_params')"></h4></div>
             <table class="w-full text-xs">
                 <tbody class="divide-y divide-borderline/70">
-                    <tr><td class="py-3 px-5 text-zinc-400 w-56">Endpoint Types</td><td class="py-3 px-5 font-mono text-zinc-200" x-text="(modelDetail?.metadata?.endpoint_types || []).join(', ') || '--'"></td></tr>
-                    <tr><td class="py-3 px-5 text-zinc-400">Groq Supported Features</td><td class="py-3 px-5 font-mono text-zinc-200" x-text="modelDetail?.metadata?.api_params?.supported_features || '--'"></td></tr>
-                    <tr><td class="py-3 px-5 text-zinc-400">Groq Sampling Params</td><td class="py-3 px-5 font-mono text-zinc-200" x-text="modelDetail?.metadata?.api_params?.sampling_parameters || '--'"></td></tr>
-                    <tr><td class="py-3 px-5 text-zinc-400">OpenRouter Parameters</td><td class="py-3 px-5 font-mono text-zinc-300 leading-relaxed" x-text="modelDetail?.metadata?.api_params?.openrouter_parameters || '--'"></td></tr>
-                    <tr><td class="py-3 px-5 text-zinc-400">Gemini Methods</td><td class="py-3 px-5 font-mono text-zinc-200" x-text="modelDetail?.metadata?.api_params?.gemini_methods || '--'"></td></tr>
-                    <tr><td class="py-3 px-5 text-zinc-400">Gemini Defaults</td><td class="py-3 px-5 font-mono text-zinc-200" x-text="modelDetail?.metadata?.api_params?.gemini_defaults || '--'"></td></tr>
+                    <tr><td class="py-3 px-5 text-zinc-400 w-56" x-text="t('det_endpoints')"></td><td class="py-3 px-5 font-mono text-zinc-200" x-text="(modelDetail?.metadata?.endpoint_types || []).join(', ') || '--'"></td></tr>
+                    <tr><td class="py-3 px-5 text-zinc-400" x-text="t('det_groq_feat')"></td><td class="py-3 px-5 font-mono text-zinc-200" x-text="modelDetail?.metadata?.api_params?.supported_features || '--'"></td></tr>
+                    <tr><td class="py-3 px-5 text-zinc-400" x-text="t('det_groq_params')"></td><td class="py-3 px-5 font-mono text-zinc-200" x-text="modelDetail?.metadata?.api_params?.sampling_parameters || '--'"></td></tr>
+                    <tr><td class="py-3 px-5 text-zinc-400" x-text="t('det_or_params')"></td><td class="py-3 px-5 font-mono text-zinc-300 leading-relaxed" x-text="modelDetail?.metadata?.api_params?.openrouter_parameters || '--'"></td></tr>
+                    <tr><td class="py-3 px-5 text-zinc-400" x-text="t('det_gem_methods')"></td><td class="py-3 px-5 font-mono text-zinc-200" x-text="modelDetail?.metadata?.api_params?.gemini_methods || '--'"></td></tr>
+                    <tr><td class="py-3 px-5 text-zinc-400" x-text="t('det_gem_defaults')"></td><td class="py-3 px-5 font-mono text-zinc-200" x-text="modelDetail?.metadata?.api_params?.gemini_defaults || '--'"></td></tr>
                 </tbody>
             </table>
         </div>
@@ -229,9 +229,9 @@
             <div class="bg-surface border border-borderline rounded-lg p-5 space-y-3">
                 <h4 class="text-sm font-semibold text-white" x-text="t('det_hf_stats')"></h4>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-mono">
-                    <div class="bg-elevated/50 border border-borderline rounded p-3"><div class="text-zinc-400 mb-1">Pipeline</div><div class="text-white" x-text="modelDetail.metadata.huggingface.pipeline_tag || '--'"></div></div>
-                    <div class="bg-elevated/50 border border-borderline rounded p-3"><div class="text-zinc-400 mb-1">Library</div><div class="text-white" x-text="modelDetail.metadata.huggingface.library || '--'"></div></div>
-                    <div class="bg-elevated/50 border border-borderline rounded p-3"><div class="text-zinc-400 mb-1">Downloads / Likes</div><div class="text-emerald-400" x-text="modelDetail.metadata.huggingface.downloads_likes || '--'"></div></div>
+                    <div class="bg-elevated/50 border border-borderline rounded p-3"><div class="text-zinc-400 mb-1" x-text="t('det_hf_pipeline')"></div><div class="text-white" x-text="modelDetail.metadata.huggingface.pipeline_tag || '--'"></div></div>
+                    <div class="bg-elevated/50 border border-borderline rounded p-3"><div class="text-zinc-400 mb-1" x-text="t('det_hf_lib')"></div><div class="text-white" x-text="modelDetail.metadata.huggingface.library || '--'"></div></div>
+                    <div class="bg-elevated/50 border border-borderline rounded p-3"><div class="text-zinc-400 mb-1" x-text="t('det_hf_dl_likes')"></div><div class="text-emerald-400" x-text="modelDetail.metadata.huggingface.downloads_likes || '--'"></div></div>
                 </div>
                 <div class="text-xs font-mono text-zinc-400 leading-relaxed" x-text="modelDetail.metadata.huggingface.tags || ''"></div>
             </div>

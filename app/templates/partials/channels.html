@@ -36,19 +36,19 @@
                     <option value="24">Google Gemini (24)</option>
                     <option value="1">Groq Cloud (1)</option>
                     <option value="20">OpenRouter (20)</option>
-                    <option value="99">Custom / Ollama (99)</option>
+                    <option value="99" x-text="t('ch_custom_prov')"></option>
                 </select>
             </div>
             <div>
-                <label class="block text-zinc-400 mb-1">API Key</label>
+                <label class="block text-zinc-400 mb-1" x-text="t('ch_api_key')"></label>
                 <input type="password" x-model="channelForm.key" :placeholder="channelForm.id ? '(leave blank to keep)' : 'AIza... / gsk_... / sk-or-...'" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
             </div>
             <div>
-                <label class="block text-zinc-400 mb-1">Base URL (optional)</label>
+                <label class="block text-zinc-400 mb-1" x-text="t('ch_base_url_opt')"></label>
                 <input type="text" x-model="channelForm.base_url" placeholder="https://api.deepseek.com/v1" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
             </div>
             <div>
-                <label class="block text-zinc-400 mb-1">RPM / RPD</label>
+                <label class="block text-zinc-400 mb-1" x-text="t('ch_rpm_rpd')"></label>
                 <div class="flex gap-2">
                     <input type="number" x-model.number="channelForm.rpm_limit" placeholder="15" class="w-1/2 bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
                     <input type="number" x-model.number="channelForm.rpd_limit" placeholder="1500" class="w-1/2 bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">

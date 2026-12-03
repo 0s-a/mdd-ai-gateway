@@ -16,6 +16,7 @@ def get_connection() -> sqlite3.Connection:
     conn = sqlite3.connect(str(MDD_DB_PATH), check_same_thread=False, timeout=5.0)
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA synchronous=NORMAL;")
+    conn.execute("PRAGMA busy_timeout=5000;")
     return conn
 
 
@@ -116,6 +117,15 @@ def init_db() -> None:
             updated_at INTEGER NOT NULL
         )
     """)
+
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS thought_signatures (
+            tool_call_id TEXT PRIMARY KEY,
+            signature    TEXT NOT NULL,
+            created_at   INTEGER NOT NULL
+        )
+    """)
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_tsig_created ON thought_signatures(created_at)")
 
     conn.commit()
     conn.close()

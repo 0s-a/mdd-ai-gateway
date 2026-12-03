@@ -13,7 +13,19 @@ import time
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from app.core import key_rotator, settings_store, smart_router, telemetry_writer, upstream_client
+from app.core import (
+    adaptive_engine,
+    context_optimizer,
+    council,
+    hedged_racer,
+    key_rotator,
+    session_engine,
+    settings_store,
+    smart_router,
+    stream_normalizer,
+    telemetry_writer,
+    upstream_client,
+)
 from app.core.database import get_connection
 from app.core.sanitizer import sanitize_chat_payload
 
@@ -147,9 +159,21 @@ async def health():
 
 @router.get("/models")
 async def list_models():
-    """Returns OpenAI-formatted model list from active channels + mdd-auto."""
+    """Returns OpenAI-formatted model list from active channels + virtual profiles."""
     model_ids = key_rotator.list_active_model_ids()
-    data = [_MDD_AUTO_ENTRY] + [
+    virtual_ids = set(smart_router.VIRTUAL_PROFILES)
+    virtual_entries = [_MDD_AUTO_ENTRY] + [
+        {
+            "id": pid,
+            "object": "model",
+            "created": 1700000000,
+            "owned_by": "mdd-ai-gateway",
+            "description": f"MDD Role Profile ({pid})",
+        }
+        for pid in smart_router.VIRTUAL_PROFILES
+        if pid != "mdd-auto"
+    ]
+    data = virtual_entries + [
         {
             "id": mid,
             "object": "model",
@@ -157,7 +181,7 @@ async def list_models():
             "owned_by": "mdd-ai-gateway",
         }
         for mid in model_ids
-        if mid != "mdd-auto"
+        if mid not in virtual_ids
     ]
     return JSONResponse(
         content={"object": "list", "data": data},
@@ -165,8 +189,13 @@ async def list_models():
     )
 
 
-async def _resolve_model(payload: dict, client) -> tuple[dict, int]:
-    if payload.get("model") != "mdd-auto":
+async def _resolve_model(
+    payload: dict,
+    client,
+    sticky_model: str | None = None,
+) -> tuple[dict, int]:
+    req_model = payload.get("model", "mdd-auto")
+    if req_model not in smart_router.VIRTUAL_PROFILES:
         return payload, 0
 
     messages = payload.get("messages", [])
@@ -181,12 +210,34 @@ async def _resolve_model(payload: dict, client) -> tuple[dict, int]:
         has_tools=has_tools,
         wants_json=wants_json,
         http_client=client,
+        requested_profile=req_model,
+        sticky_model=sticky_model,
     )
     return {**payload, "model": model}, row_id
 
 
 def _should_retry(status_code: int) -> bool:
     return status_code in (401, 403, 413, 429, 500, 502, 503, 504)
+
+
+def _parse_retry_after(headers) -> float | None:
+    raw = headers.get("retry-after") if headers else None
+    if not raw:
+        return None
+    try:
+        return float(raw.strip())
+    except Exception:
+        return None
+
+
+def _detect_pool_mode(request: Request, token_name: str) -> str:
+    explicit = (request.headers.get("x-mdd-pool") or "").strip().lower()
+    if explicit in ("vip", "background"):
+        return explicit
+    agent = (request.headers.get("x-mdd-agent") or "").strip().lower()
+    if agent in ("compact", "summarizer", "batch") or token_name in ("MDD-MCP", "Fleet-Extraction-Key"):
+        return "background"
+    return "vip"
 
 
 @router.post("/chat/completions")
@@ -230,7 +281,51 @@ async def chat_completions(request: Request):
     client = request.app.state.http_client
     is_stream = bool(clean_payload.get("stream"))
     original_model = clean_payload.get("model", "mdd-auto")
-    clean_payload, row_id = await _resolve_model(clean_payload, client)
+    has_tools = bool(clean_payload.get("tools"))
+    pool_mode = _detect_pool_mode(request, token_name)
+
+    session_id = session_engine.derive_session_id(
+        request.headers, clean_payload.get("messages", []), token_name=token_name
+    )
+    turn_count = session_engine.get_session_turn_count(session_id)
+    est_tokens = max(512, len(json.dumps(clean_payload.get("messages", []), ensure_ascii=False)) // 4)
+
+    opt_msgs, opt_stats = context_optimizer.optimize_context(
+        clean_payload.get("messages", []),
+        est_tokens=est_tokens,
+        turn_count=turn_count,
+    )
+    if opt_stats["pruned_count"] > 0:
+        clean_payload = {**clean_payload, "messages": opt_msgs}
+        est_tokens = max(512, len(json.dumps(opt_msgs, ensure_ascii=False)) // 4)
+
+    # Hybrid mdd-council for non-tool analytical requests
+    if original_model == "mdd-council" and not has_tools and not is_stream:
+        c_body, c_model = await council.run_hybrid_council(client, clean_payload, est_tokens)
+        if c_body is not None:
+            return Response(
+                content=c_body,
+                status_code=200,
+                media_type="application/json",
+                headers={
+                    "X-MDD-Gateway": "v3.0-direct",
+                    "X-MDD-Model": c_model,
+                    "X-MDD-Original-Model": "mdd-council",
+                    "X-MDD-Session": session_id,
+                },
+            )
+
+    sticky_model, sticky_channel_id = session_engine.get_sticky_affinity(session_id)
+    is_loop, escalated_model = session_engine.check_loop_escalation(
+        session_id, clean_payload.get("messages", []), has_tools=has_tools
+    )
+    if is_loop and escalated_model and original_model in smart_router.VIRTUAL_PROFILES:
+        clean_payload = {**clean_payload, "model": escalated_model}
+        row_id = 0
+        sticky_channel_id = None
+    else:
+        clean_payload, row_id = await _resolve_model(clean_payload, client, sticky_model=sticky_model)
+
     current_model = clean_payload["model"]
     tried_models: set[str] = set()
     last_err_body = b""
@@ -239,7 +334,9 @@ async def chat_completions(request: Request):
     for attempt in range(MAX_FAILOVER_RETRIES + 1):
         if attempt > 0:
             fallback = (
-                smart_router.get_failover(current_model, exclude=tried_models)
+                smart_router.get_failover(
+                    current_model, exclude=tried_models, has_tools=has_tools, est_tokens=est_tokens
+                )
                 or smart_router.pick_healthy_fallback(exclude=tried_models)
             )
             log.warning("[Failover] model %s -> %s", current_model, fallback)
@@ -247,29 +344,128 @@ async def chat_completions(request: Request):
                 smart_router.update_routing_outcome(row_id, "failover")
             current_model = fallback
             clean_payload = {**clean_payload, "model": current_model}
+            sticky_channel_id = None
 
         tried_models.add(current_model)
-        channels = key_rotator.get_healthy_channels_for_model(current_model, limit=3)
+        channels = key_rotator.get_healthy_channels_for_model(
+            current_model, limit=9, pool_mode=pool_mode, preferred_channel_id=sticky_channel_id
+        )
         if not channels:
             log.warning("No active channels for model %s", current_model)
             continue
 
-        # Try up to 3 healthy rotated keys before model-level failover
+        # Try Staggered First-Chunk Hedged Racing for VIP streaming when >= 2 channels exist
+        if is_stream and pool_mode == "vip" and len(channels) >= 2:
+            race_res = await hedged_racer.race_first_chunk(
+                client, channels[0], channels[1], clean_payload, est_tokens
+            )
+            if race_res.get("ok"):
+                win_ch = race_res["ch"]
+                win_resp = race_res["resp"]
+                win_ait = race_res["ait"]
+                first_chunk = race_res["first_chunk"]
+                win_lid = race_res["lease_id"]
+                t0_win = race_res["t0"]
+                ttft_ms = (time.monotonic() - t0_win) * 1000.0
+                key_rotator.mark_key_success(win_ch["id"])
+                session_engine.record_session_success(session_id, current_model, win_ch["id"])
+                smart_router.record_success(current_model, ttft_ms)
+                if row_id:
+                    smart_router.update_routing_outcome(row_id, "success")
+
+                async def raced_stream(
+                    resp=win_resp, ait=win_ait, fc=first_chunk, channel=win_ch,
+                    model_name=current_model, t0=t0_win, lid=win_lid, first_ttft=ttft_ms,
+                ):
+                    p_toks = 0
+                    c_toks = 0
+                    sse_buf = b""
+                    is_gemini = channel.get("type") == 24
+                    try:
+                        for idx_c, chunk in enumerate([fc]):
+                            usage = telemetry_writer.extract_usage_from_sse_chunk(chunk)
+                            if usage:
+                                p_toks, c_toks = usage
+                            if is_gemini and b"thought_signature" in chunk:
+                                sse_buf += chunk
+                                while b"\n" in sse_buf:
+                                    line, sse_buf = sse_buf.split(b"\n", 1)
+                                    ls = line.strip()
+                                    if ls.startswith(b"data: ") and ls != b"data: [DONE]":
+                                        try:
+                                            upstream_client.extract_thought_signatures_from_obj(json.loads(ls[6:]))
+                                        except Exception:
+                                            pass
+                            yield stream_normalizer.normalize_sse_chunk(chunk)
+                        async for chunk in ait:
+                            usage = telemetry_writer.extract_usage_from_sse_chunk(chunk)
+                            if usage:
+                                p_toks, c_toks = usage
+                            if is_gemini and b"thought_signature" in (sse_buf + chunk):
+                                sse_buf += chunk
+                                while b"\n" in sse_buf:
+                                    line, sse_buf = sse_buf.split(b"\n", 1)
+                                    ls = line.strip()
+                                    if ls.startswith(b"data: ") and ls != b"data: [DONE]":
+                                        try:
+                                            upstream_client.extract_thought_signatures_from_obj(json.loads(ls[6:]))
+                                        except Exception:
+                                            pass
+                            elif is_gemini:
+                                sse_buf = chunk.rsplit(b"\n", 1)[-1] if b"\n" in chunk else (sse_buf + chunk)[-4096:]
+                            yield stream_normalizer.normalize_sse_chunk(chunk)
+                    finally:
+                        elapsed = time.monotonic() - t0
+                        key_rotator.commit_channel_quota(lid, p_toks + c_toks)
+                        adaptive_engine.release_channel(channel["id"], model_name, 200, first_ttft)
+                        telemetry_writer.record_request_log(model_name, channel, p_toks, c_toks, elapsed, True, token_name=token_name)
+                        await resp.aclose()
+
+                return StreamingResponse(
+                    raced_stream(),
+                    media_type="text/event-stream",
+                    headers={
+                        "Cache-Control": "no-cache",
+                        "Connection": "keep-alive",
+                        "X-Accel-Buffering": "no",
+                        "X-MDD-Gateway": "v3.0-direct",
+                        "X-MDD-Model": current_model,
+                        "X-MDD-Original-Model": original_model,
+                        "X-MDD-Channel": win_ch["name"],
+                        "X-MDD-Session": session_id,
+                        "X-MDD-Context-Saved": str(opt_stats["chars_saved"]),
+                    },
+                )
+            else:
+                st_code = race_res.get("status", 502)
+                last_status = st_code
+                last_err_body = race_res.get("err_body", b"")
+                fail_ch = race_res.get("ch", channels[0])
+                retry_after = _parse_retry_after(race_res.get("headers"))
+                if st_code != 413:
+                    key_rotator.mark_key_failure(fail_ch["id"], st_code, retry_after_sec=retry_after)
+                channels = [c for c in channels if c["id"] != fail_ch["id"]]
+
+        # Try remaining healthy rotated keys before model-level failover
         for ch in channels:
             t_req = time.monotonic()
+            lease_id = key_rotator.reserve_channel_quota(ch["id"], est_tokens=est_tokens)
 
             if is_stream:
                 try:
                     upstream_resp = await upstream_client.send_stream_direct(client, ch, clean_payload)
                 except Exception as exc:
+                    key_rotator.release_channel_quota(lease_id)
                     key_rotator.mark_key_failure(ch["id"], 502)
                     telemetry_writer.record_error_log(ch, current_model, 502, str(exc))
                     last_status = 502
                     continue
 
                 if _should_retry(upstream_resp.status_code):
+                    retry_after = _parse_retry_after(upstream_resp.headers)
                     err_body = await upstream_resp.aread()
                     await upstream_resp.aclose()
+                    key_rotator.release_channel_quota(lease_id)
                     last_err_body = err_body
                     last_status = upstream_resp.status_code
                     telemetry_writer.record_error_log(
@@ -278,12 +474,13 @@ async def chat_completions(request: Request):
                     if upstream_resp.status_code == 413:
                         # Payload too large for this model/tier: jump directly to model failover without penalizing the key
                         break
-                    key_rotator.mark_key_failure(ch["id"], upstream_resp.status_code)
+                    key_rotator.mark_key_failure(ch["id"], upstream_resp.status_code, retry_after_sec=retry_after)
                     continue
 
                 if upstream_resp.status_code != 200:
                     err_body = await upstream_resp.aread()
                     await upstream_resp.aclose()
+                    key_rotator.release_channel_quota(lease_id)
                     if row_id:
                         smart_router.update_routing_outcome(row_id, "error")
                     return Response(
@@ -294,13 +491,16 @@ async def chat_completions(request: Request):
                     )
 
                 key_rotator.mark_key_success(ch["id"])
+                session_engine.record_session_success(session_id, current_model, ch["id"])
                 if row_id:
                     smart_router.update_routing_outcome(row_id, "success")
 
-                async def event_stream(resp=upstream_resp, channel=ch, model_name=current_model, t0=t_req):
+                async def event_stream(resp=upstream_resp, channel=ch, model_name=current_model, t0=t_req, lid=lease_id):
                     first_recorded = False
                     p_toks = 0
                     c_toks = 0
+                    sse_buf = b""
+                    is_gemini = channel.get("type") == 24
                     try:
                         async for chunk in resp.aiter_bytes():
                             if not first_recorded:
@@ -309,6 +509,20 @@ async def chat_completions(request: Request):
                             usage = telemetry_writer.extract_usage_from_sse_chunk(chunk)
                             if usage:
                                 p_toks, c_toks = usage
+                            if is_gemini and b"thought_signature" in (sse_buf + chunk):
+                                sse_buf += chunk
+                                while b"\n" in sse_buf:
+                                    line, sse_buf = sse_buf.split(b"\n", 1)
+                                    line_s = line.strip()
+                                    if line_s.startswith(b"data: ") and line_s != b"data: [DONE]":
+                                        try:
+                                            upstream_client.extract_thought_signatures_from_obj(
+                                                json.loads(line_s[6:])
+                                            )
+                                        except Exception:
+                                            pass
+                            elif is_gemini:
+                                sse_buf = chunk.rsplit(b"\n", 1)[-1] if b"\n" in chunk else (sse_buf + chunk)[-4096:]
                             yield chunk
                     except Exception:
                         if not first_recorded:
@@ -317,6 +531,7 @@ async def chat_completions(request: Request):
                         elapsed = time.monotonic() - t0
                         if not first_recorded:
                             smart_router.record_success(model_name, elapsed * 1000.0)
+                        key_rotator.commit_channel_quota(lid, p_toks + c_toks)
                         telemetry_writer.record_request_log(model_name, channel, p_toks, c_toks, elapsed, True, token_name=token_name)
                         await resp.aclose()
 
@@ -331,6 +546,8 @@ async def chat_completions(request: Request):
                         "X-MDD-Model": current_model,
                         "X-MDD-Original-Model": original_model,
                         "X-MDD-Channel": ch["name"],
+                        "X-MDD-Session": session_id,
+                        "X-MDD-Context-Saved": str(opt_stats["chars_saved"]),
                     },
                 )
 
@@ -338,12 +555,14 @@ async def chat_completions(request: Request):
             try:
                 body, status = await upstream_client.send_non_stream_direct(client, ch, clean_payload)
             except Exception as exc:
+                key_rotator.release_channel_quota(lease_id)
                 key_rotator.mark_key_failure(ch["id"], 502)
                 telemetry_writer.record_error_log(ch, current_model, 502, str(exc))
                 last_status = 502
                 continue
 
             if _should_retry(status):
+                key_rotator.release_channel_quota(lease_id)
                 last_err_body = body
                 last_status = status
                 telemetry_writer.record_error_log(
@@ -356,12 +575,20 @@ async def chat_completions(request: Request):
 
             elapsed = time.monotonic() - t_req
             if status == 200:
+                if ch.get("type") == 24:
+                    upstream_client.extract_thought_signatures_from_body(body)
+                body = stream_normalizer.repair_non_stream_body(body)
                 key_rotator.mark_key_success(ch["id"])
+                session_engine.record_session_success(session_id, current_model, ch["id"])
                 smart_router.record_success(current_model, elapsed * 1000.0)
+                adaptive_engine.release_channel(ch["id"], current_model, 200, elapsed * 1000.0)
                 p_toks, c_toks = telemetry_writer.extract_usage_from_body(body)
+                key_rotator.commit_channel_quota(lease_id, p_toks + c_toks)
                 telemetry_writer.record_request_log(current_model, ch, p_toks, c_toks, elapsed, False, token_name=token_name)
                 if ckey:
                     _cache_set(ckey, body, current_model)
+            else:
+                key_rotator.release_channel_quota(lease_id)
 
             if row_id:
                 smart_router.update_routing_outcome(row_id, "success" if status == 200 else "error")
@@ -376,6 +603,8 @@ async def chat_completions(request: Request):
                     "X-MDD-Model": current_model,
                     "X-MDD-Original-Model": original_model,
                     "X-MDD-Channel": ch["name"],
+                    "X-MDD-Session": session_id,
+                    "X-MDD-Context-Saved": str(opt_stats["chars_saved"]),
                 },
             )
 

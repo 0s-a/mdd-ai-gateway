@@ -1,0 +1,99 @@
+<!-- ================= VIEW: 2D TOP-DOWN GAME MAP (/monitor) ================= -->
+<div x-show="currentView === 'monitor'" class="flex flex-col w-full h-[calc(100vh-5.5rem)] overflow-hidden select-none" x-cloak>
+    <style>
+        @keyframes mddGameWater {
+            from { stroke-dashoffset: 48; }
+            to { stroke-dashoffset: 0; }
+        }
+        .mdd-river-flow {
+            stroke-dasharray: 12 12;
+            animation: mddGameWater 1.0s linear infinite;
+        }
+        .mdd-river-slow {
+            stroke-dasharray: 6 18;
+            animation: mddGameWater 2.6s linear infinite;
+        }
+    </style>
+
+    <!-- Tactical HUD Top Bar (non-overlapping) -->
+    <div class="shrink-0 pb-2 flex flex-wrap items-center justify-between gap-3">
+        <div class="pointer-events-auto flex items-center gap-3 bg-[#0F172A]/90 backdrop-blur-md border border-[#2B374F] rounded-md px-3.5 py-2 shadow-xl">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span class="text-xs font-bold tracking-wide text-white" x-text="t('mon_title')"></span>
+            <span class="text-[11px] font-mono text-sky-400 tabular-nums" x-text="`${monitorData.counts?.active || 0}/${monitorData.counts?.total || 0}`"></span>
+        </div>
+
+        <div class="pointer-events-auto flex flex-wrap items-center gap-1.5 bg-[#0F172A]/90 backdrop-blur-md border border-[#2B374F] rounded-md px-2.5 py-1.5 shadow-xl text-[11px] font-mono">
+            <button @click="monitorStateFilter = 'all'" :class="monitorStateFilter === 'all' ? 'bg-semiblue text-white' : 'text-zinc-400 hover:text-white'" class="px-2 py-0.5 rounded transition-colors" x-text="t('tr_all')"></button>
+            <button @click="monitorStateFilter = 'active'" :class="monitorStateFilter === 'active' ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/40' : 'text-emerald-400/80 hover:text-emerald-300'" class="px-2 py-0.5 rounded flex items-center gap-1 transition-colors"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span x-text="t('mon_st_active')"></span></button>
+            <button @click="monitorStateFilter = 'standby'" :class="monitorStateFilter === 'standby' ? 'bg-sky-500/25 text-sky-300 border border-sky-500/40' : 'text-sky-400/80 hover:text-sky-300'" class="px-2 py-0.5 rounded flex items-center gap-1 transition-colors"><span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span><span x-text="t('mon_st_standby')"></span></button>
+            <button @click="monitorStateFilter = 'isolated'" :class="monitorStateFilter === 'isolated' ? 'bg-amber-500/25 text-amber-300 border border-amber-500/40' : 'text-amber-400/80 hover:text-amber-300'" class="px-2 py-0.5 rounded flex items-center gap-1 transition-colors"><span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span><span x-text="t('mon_st_isolated')"></span></button>
+            <button @click="monitorStateFilter = 'disabled'" :class="monitorStateFilter === 'disabled' ? 'bg-red-500/25 text-red-300 border border-red-500/40' : 'text-red-400/70 hover:text-red-300'" class="px-2 py-0.5 rounded flex items-center gap-1 transition-colors"><span class="w-1.5 h-1.5 rounded-full bg-red-400"></span><span x-text="t('mon_st_disabled')"></span></button>
+
+            <span class="w-px h-4 bg-[#2B374F] mx-1"></span>
+            <button @click="monitorZoom = Math.max(0.65, Number((monitorZoom - 0.1).toFixed(2)))" class="px-1.5 py-0.5 rounded bg-elevated hover:bg-[#30364A] text-zinc-200">-</button>
+            <span class="text-zinc-400 tabular-nums w-9 text-center" x-text="`${Math.round(monitorZoom * 100)}%`"></span>
+            <button @click="monitorZoom = Math.min(1.8, Number((monitorZoom + 0.1).toFixed(2)))" class="px-1.5 py-0.5 rounded bg-elevated hover:bg-[#30364A] text-zinc-200">+</button>
+            <button @click="resetGameMapView(); fetchMonitor()" class="px-1.5 py-0.5 rounded bg-elevated hover:bg-[#30364A] text-zinc-300" title="Reset">⟲</button>
+        </div>
+    </div>
+
+    <!-- Interactive Pan & Zoom Top-Down Game Map Viewport -->
+    <div @mousedown="startMapPan($event)"
+         @mousemove="onMapPan($event)"
+         @mouseup="stopMapPan()"
+         @mouseleave="stopMapPan()"
+         @wheel.prevent="onMapWheel($event)"
+         @click="handleGameMapClick($event)"
+         class="flex-1 min-h-0 w-full cursor-grab active:cursor-grabbing overflow-hidden">
+        <div class="w-full h-full origin-center transition-transform duration-75"
+             :style="`transform: translate(${monitorPanX}px, ${monitorPanY}px) scale(${monitorZoom});`"
+             x-html="monitorGameMapSvg()"></div>
+    </div>
+
+    <!-- Right-Hand Strategy Inspector Drawer -->
+    <div x-show="selectedMonitorNode" x-transition.opacity class="absolute inset-y-0 ltr:right-0 rtl:left-0 z-30 w-80 sm:w-96 bg-[#0F172A]/95 backdrop-blur-md ltr:border-l rtl:border-r border-[#2B374F] p-5 flex flex-col justify-between shadow-2xl" x-cloak>
+        <div class="space-y-4 overflow-y-auto">
+            <div class="flex items-start justify-between pb-3 border-b border-borderline">
+                <div>
+                    <h4 class="text-sm font-semibold text-white" x-text="selectedMonitorNode?.name"></h4>
+                    <p class="text-xs font-mono text-zinc-400" x-text="`${selectedMonitorNode?.provider || ''} · #${selectedMonitorNode?.id || ''}`"></p>
+                </div>
+                <button @click="selectedMonitorNode = null" class="text-zinc-400 hover:text-white px-2">✕</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 text-xs font-mono">
+                <div class="bg-canvas border border-borderline rounded p-3">
+                    <div class="text-zinc-400 font-sans mb-1" x-text="t('mon_cur_model')"></div>
+                    <div class="text-white font-medium truncate" x-text="selectedMonitorNode?.current_model || '--'"></div>
+                </div>
+                <div class="bg-canvas border border-borderline rounded p-3">
+                    <div class="text-zinc-400 font-sans mb-1" x-text="t('mon_cur_user')"></div>
+                    <div class="text-[#54A9FF] font-medium truncate" x-text="selectedMonitorNode?.current_user || '--'"></div>
+                </div>
+                <div class="bg-canvas border border-borderline rounded p-3">
+                    <div class="text-zinc-400 font-sans mb-1" x-text="t('mon_today')"></div>
+                    <div class="text-white tabular-nums" x-text="`${formatNumber(selectedMonitorNode?.rpd_used || 0)} / ${formatNumber(selectedMonitorNode?.rpd_limit || 0)}`"></div>
+                </div>
+                <div class="bg-canvas border border-borderline rounded p-3">
+                    <div class="text-zinc-400 font-sans mb-1" x-text="t('mon_err_1h')"></div>
+                    <div :class="(selectedMonitorNode?.errors_1h || 0) > 0 ? 'text-red-400' : 'text-emerald-400'" class="font-semibold tabular-nums" x-text="selectedMonitorNode?.errors_1h || 0"></div>
+                </div>
+            </div>
+
+            <div>
+                <div class="text-xs text-zinc-400 mb-2" x-text="t('nav_models')"></div>
+                <div class="flex flex-wrap gap-1.5">
+                    <template x-for="m in (selectedMonitorNode?.models || [])" :key="m">
+                        <button @click="selectedMonitorNode = null; openModelDetail(m)" class="px-2 py-1 rounded bg-elevated hover:bg-semiblue/20 border border-borderline text-[11px] font-mono text-zinc-200 transition-colors" x-text="m"></button>
+                    </template>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-borderline text-xs font-mono">
+            <button @click="testChannel(selectedMonitorNode.id)" class="px-3 py-1.5 rounded border border-borderline bg-elevated hover:bg-[#313440] text-zinc-200" x-text="t('ch_test')"></button>
+            <button @click="toggleChannelStatus(selectedMonitorNode.id); selectedMonitorNode = null" class="px-3 py-1.5 rounded bg-semiblue hover:bg-blue-600 text-white" x-text="selectedMonitorNode?.status_enabled ? t('ch_disabled') : t('ch_active')"></button>
+        </div>
+    </div>
+</div>

@@ -59,6 +59,31 @@ CROSS_PROVIDER_FALLBACKS: tuple[str, ...] = (
     "google/gemma-4-31b-it:free",
 )
 
+VIRTUAL_PROFILES: tuple[str, ...] = (
+    "mdd-auto",
+    "mdd-coder",
+    "mdd-architect",
+    "mdd-compact",
+    "mdd-council",
+)
+
+TOOL_CAPABLE_MODELS: frozenset[str] = frozenset({
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "openai/gpt-oss-120b",
+    "qwen/qwen3.8-27b",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "nvidia/nemotron-3.5-lightning:free",
+})
+
+_GROQ_LOW_TPM_MODELS: frozenset[str] = frozenset({
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b",
+    "allam-2-7b",
+})
+
 MAX_FAILOVER_RETRIES = 3
 
 # ─────────────────────── Circuit Breaker & TTFT State ───────────────────────
@@ -362,13 +387,36 @@ async def pick_model(
     has_tools: bool = False,
     wants_json: bool = False,
     http_client: httpx.AsyncClient | None = None,
+    requested_profile: str = "mdd-auto",
+    sticky_model: str | None = None,
 ) -> tuple[str, str, int]:
-    """يختار أفضل نموذج متاح مع مراعاة البنية، القدرات من السجل الرسمي، الحصص، Circuit Breaker و TTFT."""
+    """يختار أفضل نموذج متاح مع مراعاة الدور (Role Profile)، البنية، الجلسة، الحصص، Circuit Breaker و TTFT."""
     t0 = time.monotonic()
 
     est_tokens = estimate_tokens(messages)
     ar_ratio = arabic_ratio(messages)
     has_vision = _has_vision_input(messages)
+
+    # ── L0: Role Profiles & Sticky Session Affinity ────────────
+    if requested_profile == "mdd-architect":
+        pref = "gemini-3.8-flash" if _fits_context("gemini-3.8-flash", est_tokens) else "gemini-3.5-flash"
+        model, reason = _select_healthy_model(pref, f"profile_architect ({est_tokens}t) → {pref}")
+        return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0)
+
+    if requested_profile == "mdd-compact":
+        if est_tokens <= LARGE_CTX_THRESHOLD:
+            model, reason = _select_healthy_model("gemini-3.5-flash-lite", f"profile_compact_small ({est_tokens}t)")
+        else:
+            model, reason = _select_healthy_model("gemini-3.5-flash-lite", f"profile_compact_large ({est_tokens}t)")
+        return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0)
+
+    if sticky_model and is_model_available(sticky_model) and _fits_context(sticky_model, est_tokens):
+        if not has_tools or sticky_model in TOOL_CAPABLE_MODELS:
+            return _finalize(sticky_model, f"sticky_session → {sticky_model}", est_tokens, has_tools, ar_ratio, t0)
+
+    if requested_profile == "mdd-coder":
+        model, reason = _select_healthy_model("gemini-3.5-flash", f"profile_coder ({est_tokens}t) → gemini-3.5-flash")
+        return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0)
 
     # ── L1: توجيه بالقدرات والبنية ─────────────────────────────
     if has_vision:
@@ -458,16 +506,36 @@ def _finalize(
 
 # ─────────────────────── Failover ───────────────────────
 
-def get_failover(model: str, exclude: set[str] | None = None) -> str | None:
-    """Returns the first healthy cross-provider fallback not equal to `model` or in `exclude`."""
+def get_failover(
+    model: str,
+    exclude: set[str] | None = None,
+    has_tools: bool = False,
+    est_tokens: int = 0,
+) -> str | None:
+    """Returns the first healthy cross-provider fallback, respecting tool-calling and TPM size gates."""
     skip = set(exclude or set()) | {model}
+    skip_groq = est_tokens > GROQ_TPM_SAFE_LIMIT
+
+    def _eligible(cand: str) -> bool:
+        if cand in skip or not is_model_available(cand):
+            return False
+        if has_tools and cand not in TOOL_CAPABLE_MODELS:
+            return False
+        if skip_groq and cand in _GROQ_LOW_TPM_MODELS:
+            return False
+        return True
+
     nxt = FAILOVER_CHAIN.get(model)
     visited = {model}
     while nxt and nxt not in visited:
-        if nxt not in skip and is_model_available(nxt):
+        if _eligible(nxt):
             return nxt
         visited.add(nxt)
         nxt = FAILOVER_CHAIN.get(nxt)
+
+    for cand in CROSS_PROVIDER_FALLBACKS:
+        if _eligible(cand):
+            return cand
     return pick_healthy_fallback(exclude=skip)
 
 

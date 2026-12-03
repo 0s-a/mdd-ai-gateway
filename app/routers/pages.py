@@ -46,6 +46,11 @@ async def routing_page(request: Request):
     return _render(request, "routing")
 
 
+@router.get("/monitor", response_class=HTMLResponse)
+async def monitor_page(request: Request):
+    return _render(request, "monitor")
+
+
 @router.get("/usage", response_class=HTMLResponse)
 async def usage_page(request: Request):
     return _render(request, "usage")

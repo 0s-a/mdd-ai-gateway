@@ -99,7 +99,7 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
         cur.execute("""
             SELECT model_name, COUNT(*), COALESCE(SUM(prompt_tokens + completion_tokens), 0)
             FROM logs
-            WHERE created_at >= strftime('%s', 'now', 'start of day', 'localtime')
+            WHERE created_at >= strftime('%s', 'now', 'localtime', 'start of day', 'utc')
             GROUP BY model_name
         """)
         today_model_usage = {r[0]: {"reqs": r[1], "tokens": r[2]} for r in cur.fetchall()}
@@ -143,7 +143,7 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
         cur.execute("""
             SELECT COUNT(*), COALESCE(SUM(prompt_tokens), 0), COALESCE(SUM(completion_tokens), 0), COALESCE(AVG(use_time), 0)
             FROM logs
-            WHERE created_at >= strftime('%s', 'now', 'start of day', 'localtime')
+            WHERE created_at >= strftime('%s', 'now', 'localtime', 'start of day', 'utc')
         """)
         row = cur.fetchone()
         if row:
@@ -159,7 +159,7 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
                    COUNT(*),
                    COALESCE(SUM(prompt_tokens + completion_tokens), 0)
             FROM logs
-            WHERE created_at >= strftime('%s', 'now', 'start of day', 'localtime')
+            WHERE created_at >= strftime('%s', 'now', 'localtime', 'start of day', 'utc')
             GROUP BY hr
             ORDER BY hr ASC
         """)
@@ -170,7 +170,7 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
         cur.execute("""
             SELECT model_name, COUNT(*) as cnt, COALESCE(SUM(prompt_tokens + completion_tokens), 0)
             FROM logs
-            WHERE created_at >= strftime('%s', 'now', 'start of day', 'localtime')
+            WHERE created_at >= strftime('%s', 'now', 'localtime', 'start of day', 'utc')
             GROUP BY model_name
             ORDER BY cnt DESC
             LIMIT 6
@@ -198,18 +198,23 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
             AND created_at >= (strftime('%s', 'now') - 60)
         """)
         groq_tpm_used = cur.fetchone()[0] or 0
+        groq_tpm_limit = int(telemetry.get("groq_tpm_limit") or 8000)
+        telemetry["groq_tpm_limit"] = groq_tpm_limit
         telemetry["groq_tpm_used"] = groq_tpm_used
-        telemetry["groq_tpm_remaining"] = max(0, 8000 - groq_tpm_used)
+        telemetry["groq_tpm_remaining"] = max(0, groq_tpm_limit - groq_tpm_used)
 
         for _, prov in report.get("providers", {}).items():
             p_used_min = 0
+            p_rem_min = 0
             for ch in prov.get("channels", []):
                 ch_used_min = minute_usage_map.get(ch["id"], 0)
                 ch["used_minute"] = ch_used_min
                 ch["remaining_minute"] = max(0, ch.get("limit_rpm", 15) - ch_used_min)
-                p_used_min += ch_used_min
+                if ch.get("status") == "Active":
+                    p_used_min += ch_used_min
+                    p_rem_min += ch["remaining_minute"]
             prov["used_minute"] = p_used_min
-            prov["remaining_minute"] = max(0, prov.get("total_rpm_limit", 15) - p_used_min)
+            prov["remaining_minute"] = p_rem_min
 
         # Recent logs
         cur.execute("""
@@ -243,18 +248,25 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
         cur.execute("""
             SELECT model_name, COALESCE(SUM(prompt_tokens), 0), COALESCE(SUM(completion_tokens), 0)
             FROM logs
-            WHERE created_at >= strftime('%s', 'now', 'start of day', 'localtime')
+            WHERE created_at >= strftime('%s', 'now', 'localtime', 'start of day', 'utc')
             GROUP BY model_name
         """)
         saved_today = sum(_calc_model_cost(r[0], r[1], r[2]) for r in cur.fetchall())
         telemetry["saved_usd_today"] = round(saved_today, 4)
+
+        errors_today = cur.execute("""
+            SELECT COUNT(*) FROM error_logs
+            WHERE created_at >= strftime('%s', 'now', 'localtime', 'start of day', 'utc')
+        """).fetchone()[0] or 0
+        telemetry["errors_today"] = errors_today
 
         conn.close()
     except Exception as exc:
         telemetry["db_error"] = str(exc)
 
     total_reqs = telemetry["req_count_today"]
-    telemetry["success_rate"] = round((total_reqs / max(1, total_reqs + len(recent_errs))) * 100, 1)
+    errors_today = telemetry.get("errors_today", 0)
+    telemetry["success_rate"] = 100.0 if (total_reqs + errors_today) == 0 else round((total_reqs / (total_reqs + errors_today)) * 100, 1)
 
     preferred_order = ["Google Gemini", "Groq Cloud", "OpenRouter"]
     ordered_providers = {}
@@ -401,7 +413,7 @@ def get_usage_analytics(days: int = 7, date_str: str | None = None) -> dict:
         if selected_date and start_ts is not None and end_ts is not None:
             where_clause = f"l.created_at >= {start_ts} AND l.created_at < {end_ts}"
         elif days == 1:
-            where_clause = "l.created_at >= strftime('%s', 'now', 'start of day', 'localtime')"
+            where_clause = "l.created_at >= strftime('%s', 'now', 'localtime', 'start of day', 'utc')"
         else:
             where_clause = f"l.created_at >= (strftime('%s', 'now') - {days * 86400})"
 
@@ -604,7 +616,7 @@ def get_model_detail(model_id: str) -> dict:
                 })
 
         r_today = cur.execute(
-            "SELECT COUNT(*), COALESCE(SUM(prompt_tokens + completion_tokens), 0) FROM logs WHERE model_name=? AND created_at >= strftime('%s', 'now', 'start of day', 'localtime')",
+            "SELECT COUNT(*), COALESCE(SUM(prompt_tokens + completion_tokens), 0) FROM logs WHERE model_name=? AND created_at >= strftime('%s', 'now', 'localtime', 'start of day', 'utc')",
             (model_id,),
         ).fetchone()
         if r_today:
@@ -918,4 +930,182 @@ def get_routing_logs(limit: int = 50, outcome: str = "all", q: str = "") -> dict
             }
             for r in rows
         ]
+    }
+
+
+def get_live_monitor() -> dict:
+    """Real-time channel topology, active models, active users/tokens, and event feed."""
+    now_ts = int(time.time())
+    key_snap = key_rotator.get_key_health_snapshot()
+    conn = get_connection()
+    cur = conn.cursor()
+
+    channels_rows = cur.execute(
+        """SELECT id, name, type, status, rpm_limit, rpd_limit, priority, models
+           FROM channels ORDER BY type ASC, priority ASC, id ASC"""
+    ).fetchall()
+
+    # Last request per channel
+    last_req_rows = cur.execute(
+        """SELECT l.channel_id, l.model_name, COALESCE(NULLIF(l.token_name, ''), 'sk-madad'),
+                  l.use_time, l.prompt_tokens + l.completion_tokens, l.is_stream, l.created_at
+           FROM logs l
+           INNER JOIN (
+               SELECT channel_id, MAX(id) AS max_id FROM logs WHERE channel_id IS NOT NULL GROUP BY channel_id
+           ) latest ON l.id = latest.max_id"""
+    ).fetchall()
+    last_req_map = {
+        r[0]: {
+            "model": r[1] or "--",
+            "user": r[2] or "sk-madad",
+            "latency_sec": round(r[3] or 0.0, 2),
+            "tokens": r[4] or 0,
+            "is_stream": bool(r[5]),
+            "ts": r[6] or 0,
+        }
+        for r in last_req_rows
+    }
+
+    # RPM (last 60s)
+    rpm_map = dict(cur.execute(
+        "SELECT channel_id, COUNT(*) FROM logs WHERE created_at >= ? GROUP BY channel_id",
+        (now_ts - 60,),
+    ).fetchall())
+
+    # RPD & tokens today (localtime start of day)
+    today_rows = cur.execute(
+        """SELECT channel_id, COUNT(*), COALESCE(SUM(prompt_tokens + completion_tokens), 0)
+           FROM logs
+           WHERE created_at >= strftime('%s', 'now', 'localtime', 'start of day', 'utc')
+           GROUP BY channel_id"""
+    ).fetchall()
+    today_map = {r[0]: (r[1], r[2]) for r in today_rows}
+
+    # Errors in last 1h per channel
+    err_1h_map = dict(cur.execute(
+        "SELECT channel_id, COUNT(*) FROM error_logs WHERE created_at >= ? GROUP BY channel_id",
+        (now_ts - 3600,),
+    ).fetchall())
+
+    # Recent live feed (last 12 requests + errors combined)
+    req_feed = cur.execute(
+        """SELECT l.created_at, datetime(l.created_at, 'unixepoch', 'localtime'),
+                  COALESCE(NULLIF(l.channel_name, ''), c.name, '--'),
+                  l.model_name, COALESCE(NULLIF(l.token_name, ''), 'sk-madad'),
+                  l.use_time, l.prompt_tokens + l.completion_tokens, l.is_stream
+           FROM logs l LEFT JOIN channels c ON l.channel_id = c.id
+           ORDER BY l.id DESC LIMIT 10"""
+    ).fetchall()
+    err_feed = cur.execute(
+        """SELECT created_at, datetime(created_at, 'unixepoch', 'localtime'),
+                  COALESCE(NULLIF(channel_name, ''), '--'),
+                  COALESCE(NULLIF(model_name, ''), '--'),
+                  status_code, message
+           FROM error_logs ORDER BY id DESC LIMIT 6"""
+    ).fetchall()
+
+    # Active users/keys summary today
+    users_rows = cur.execute(
+        """SELECT COALESCE(NULLIF(token_name, ''), 'sk-madad') AS uname,
+                  COUNT(*) AS reqs,
+                  COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS toks,
+                  MAX(created_at) AS last_ts
+           FROM logs
+           WHERE created_at >= strftime('%s', 'now', 'localtime', 'start of day', 'utc')
+           GROUP BY uname
+           ORDER BY reqs DESC LIMIT 8"""
+    ).fetchall()
+    conn.close()
+
+    nodes = []
+    counts = {"total": 0, "active": 0, "standby": 0, "isolated": 0, "disabled": 0}
+    providers_summary: dict[str, dict] = {}
+
+    for cid, name, ctype, status, rpm_lim, rpd_lim, prio, models_str in channels_rows:
+        prov = _channel_type_to_provider(ctype, "")
+        kh = key_snap.get(cid, {})
+        last_req = last_req_map.get(cid)
+        age_sec = (now_ts - last_req["ts"]) if (last_req and last_req["ts"]) else None
+        rpm_used = rpm_map.get(cid, 0)
+        rpd_used, toks_today = today_map.get(cid, (0, 0))
+        errs_1h = err_1h_map.get(cid, 0)
+
+        if status != 1:
+            state = "disabled"
+        elif kh and not kh.get("healthy", True):
+            state = "isolated"
+        elif age_sec is not None and age_sec <= 60:
+            state = "active"
+        else:
+            state = "standby"
+
+        counts["total"] += 1
+        counts[state] += 1
+
+        ps = providers_summary.setdefault(prov, {"provider": prov, "total": 0, "active": 0, "isolated": 0, "standby": 0, "disabled": 0})
+        ps["total"] += 1
+        ps[state] += 1
+
+        models_list = [m.strip() for m in (models_str or "").split(",") if m.strip()]
+        nodes.append({
+            "id": cid,
+            "name": name,
+            "provider": prov,
+            "type": ctype,
+            "state": state,
+            "status_enabled": status == 1,
+            "priority": prio,
+            "rpm_used": rpm_used,
+            "rpm_limit": rpm_lim or 15,
+            "rpd_used": rpd_used,
+            "rpd_limit": rpd_lim or 1500,
+            "tokens_today": toks_today,
+            "errors_1h": errs_1h,
+            "cooldown_rem_sec": kh.get("cooldown_rem_sec", 0),
+            "last_error_code": kh.get("last_code"),
+            "current_model": last_req["model"] if last_req else "--",
+            "current_user": last_req["user"] if last_req else "--",
+            "last_latency_sec": last_req["latency_sec"] if last_req else 0.0,
+            "last_tokens": last_req["tokens"] if last_req else 0,
+            "last_is_stream": last_req["is_stream"] if last_req else False,
+            "last_seen_ago_sec": age_sec,
+            "models": models_list,
+        })
+
+    feed = []
+    for ts, tstr, ch_n, mod, usr, lat, toks, strm in req_feed:
+        feed.append({
+            "ts": ts,
+            "time": tstr,
+            "kind": "ok",
+            "channel": ch_n,
+            "model": mod or "--",
+            "user": usr,
+            "latency_sec": round(lat or 0.0, 2),
+            "tokens": toks or 0,
+            "is_stream": bool(strm),
+            "status_code": 200,
+        })
+    for ts, tstr, ch_n, mod, code, msg in err_feed:
+        feed.append({
+            "ts": ts,
+            "time": tstr,
+            "kind": "error",
+            "channel": ch_n,
+            "model": mod,
+            "user": "--",
+            "status_code": code,
+            "message": (msg or "")[:120],
+        })
+    feed.sort(key=lambda x: x["ts"], reverse=True)
+
+    return {
+        "counts": counts,
+        "providers": list(providers_summary.values()),
+        "nodes": nodes,
+        "active_users": [
+            {"user": r[0], "requests": r[1], "tokens": r[2], "last_seen_ago_sec": max(0, now_ts - (r[3] or now_ts))}
+            for r in users_rows
+        ],
+        "feed": feed[:12],
     }

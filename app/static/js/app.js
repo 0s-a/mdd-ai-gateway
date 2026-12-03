@@ -6,6 +6,7 @@ const I18N = {
         nav_channels: "القنوات",
         nav_models: "النماذج",
         nav_routing: "محرك التوجيه",
+        nav_monitor: "المراقبة الحية",
         nav_usage: "الاستخدام",
         nav_traffic: "السجل والمراقبة",
         nav_playground: "المختبر",
@@ -13,7 +14,7 @@ const I18N = {
         nav_settings: "الإعدادات",
         copy_endpoint: "نسخ رابط API",
         copied: "تم النسخ",
-        engine_status: "المحرك الخلفي :3030",
+        engine_status: "المحرك المباشر",
         online: "متصل",
         offline: "غير متصل",
         refresh: "تحديث فوري",
@@ -27,6 +28,7 @@ const I18N = {
         ov_output: "مخرجات",
         ov_ops_success: "العمليات ونسبة النجاح",
         ov_success: "نجاح",
+        ov_success_rate: "نسبة النجاح",
         ov_avg_latency: "متوسط الاستجابة",
         ov_hourly_title: "حركة الطلبات خلال اليوم",
         ov_hourly_sub: "توزيع الطلبات والتوكنات على مدار ساعات اليوم",
@@ -72,6 +74,50 @@ const I18N = {
         us_peak_hour: "ساعة الذروة",
         us_view_day_logs: "عرض سجلات هذا اليوم",
         us_back_7d: "العودة لـ 7 أيام",
+        ch_custom_prov: "مزود مخصص / Ollama (99)",
+        ch_api_key: "مفتاح API",
+        ch_base_url_opt: "رابط Base URL (اختياري)",
+        ch_rpm_rpd: "حد الدقيقة / اليوم (RPM / RPD)",
+        sr_direct: "مباشر (Direct)",
+        sr_failover: "تعافٍ (Failover)",
+        tr_err_429: "429 تجاوز الحد",
+        tr_err_5xx: "5xx خطأ المزوّد",
+        tr_err_4xx: "4xx خطأ الطلب/المصادقة",
+        tr_copy_json: "نسخ JSON",
+        det_quickstart: "البدء السريع (cURL)",
+        det_endpoints: "أنواع الواجهات",
+        det_groq_feat: "ميزات Groq المدعومة",
+        det_groq_params: "معاملات التوليد (Groq)",
+        det_or_params: "معاملات OpenRouter",
+        det_gem_methods: "طرق Gemini",
+        det_gem_defaults: "إعدادات Gemini الافتراضية",
+        det_hf_pipeline: "المسار (Pipeline)",
+        det_hf_lib: "المكتبة",
+        det_hf_dl_likes: "التحميلات / الإعجابات",
+        toast_copied_json: "تم نسخ JSON",
+        toast_cb_reset: "تم تصفير جميع دوائر الحماية",
+        toast_cache_cleared: "تم مسح الذاكرة المؤقتة",
+        toast_reg_rebuilt: "تمت إعادة بناء سجل النماذج",
+        toast_logs_pruned: "تم تنظيف السجلات القديمة",
+        toast_errs_cleared: "تم مسح سجل الأخطاء",
+        mon_title: "المراقبة الحية وطبوغرافيا القنوات",
+        mon_sub: "تمثيل بصري (2D / 3D) لحالة كل قناة، النموذج النشط، والمستخدم الفعلي لحظياً",
+        mon_live_badge: "بث مباشر",
+        mon_total_ch: "إجمالي القنوات",
+        mon_st_active: "نشطة الآن",
+        mon_st_standby: "جاهزة",
+        mon_st_isolated: "معزولة مؤقتاً",
+        mon_st_disabled: "متوقفة",
+        mon_flow_title: "مسار التدفق اللحظي (المستخدم ← الموجّه ← المزوّد)",
+        mon_stage_users: "المستخدمون / المفاتيح",
+        mon_keys_unit: "مفاتيح",
+        mon_stage_provs: "المزودون (نشط/جاهز/معزول)",
+        mon_cur_model: "النموذج الحالي",
+        mon_cur_user: "المستخدم",
+        mon_today: "اليوم",
+        mon_users_title: "المستخدمون النشطون اليوم",
+        mon_feed_title: "سجل الأحداث الحي",
+        mon_err_1h: "أخطاء آخر ساعة",
         // Channels
         ch_title: "مصفوفة المزودين والحسابات",
         ch_sub: "الرصيد المتبقي لليوم، سقف الدقيقة اللحظي (RPM)، وتفاصيل الحسابات لكل مزود",
@@ -82,6 +128,7 @@ const I18N = {
         ch_groq_tpm: "توكنات الدقيقة (Live TPM)",
         ch_accounts_list: "الحسابات المربوطة:",
         ch_test_all: "اختبار الكل",
+        ch_test: "اختبار",
         ch_rr_badge: "توزيع متساوٍ (Round-Robin)",
         ch_direct_badge: "توجيه مباشر فائق السرعة",
         ch_col_id: "#ID",
@@ -254,6 +301,7 @@ const I18N = {
         nav_channels: "Channels",
         nav_models: "Models",
         nav_routing: "Smart Router",
+        nav_monitor: "Live Monitor",
         nav_usage: "Usage",
         nav_traffic: "Logs & Traffic",
         nav_playground: "Playground",
@@ -261,7 +309,7 @@ const I18N = {
         nav_settings: "Settings",
         copy_endpoint: "Copy API Endpoint",
         copied: "Copied",
-        engine_status: "Engine :3030",
+        engine_status: "Direct Engine",
         online: "Online",
         offline: "Offline",
         refresh: "Refresh",
@@ -275,6 +323,7 @@ const I18N = {
         ov_output: "Output",
         ov_ops_success: "Requests & Success Rate",
         ov_success: "Success",
+        ov_success_rate: "Success Rate",
         ov_avg_latency: "Avg Latency",
         ov_hourly_title: "Hourly Traffic Flow",
         ov_hourly_sub: "Requests and tokens distributed by hour today",
@@ -320,6 +369,50 @@ const I18N = {
         us_peak_hour: "Peak Hour",
         us_view_day_logs: "View Day Logs →",
         us_back_7d: "Back to 7d",
+        ch_custom_prov: "Custom / Ollama (99)",
+        ch_api_key: "API Key",
+        ch_base_url_opt: "Base URL (optional)",
+        ch_rpm_rpd: "RPM / RPD",
+        sr_direct: "Direct",
+        sr_failover: "Failover",
+        tr_err_429: "429 Rate Limit",
+        tr_err_5xx: "5xx Upstream",
+        tr_err_4xx: "4xx Client/Auth",
+        tr_copy_json: "Copy JSON",
+        det_quickstart: "API Quickstart (cURL)",
+        det_endpoints: "Endpoint Types",
+        det_groq_feat: "Groq Supported Features",
+        det_groq_params: "Groq Sampling Params",
+        det_or_params: "OpenRouter Parameters",
+        det_gem_methods: "Gemini Methods",
+        det_gem_defaults: "Gemini Defaults",
+        det_hf_pipeline: "Pipeline",
+        det_hf_lib: "Library",
+        det_hf_dl_likes: "Downloads / Likes",
+        toast_copied_json: "Copied JSON",
+        toast_cb_reset: "Circuit breakers reset",
+        toast_cache_cleared: "Cache cleared",
+        toast_reg_rebuilt: "Metadata rebuilt",
+        toast_logs_pruned: "Old logs pruned",
+        toast_errs_cleared: "Error logs cleared",
+        mon_title: "Live Channel Monitor & Topology",
+        mon_sub: "Interactive 2D / 3D channel rack showing live status, active model, and current user",
+        mon_live_badge: "LIVE",
+        mon_total_ch: "Total Channels",
+        mon_st_active: "Active Now",
+        mon_st_standby: "Standby",
+        mon_st_isolated: "Cooldown",
+        mon_st_disabled: "Stopped",
+        mon_flow_title: "Real-Time Request Pipeline (Users → Router → Providers)",
+        mon_stage_users: "Active Clients / Keys",
+        mon_keys_unit: "keys",
+        mon_stage_provs: "Providers (Active/Ready/Cooldown)",
+        mon_cur_model: "Current Model",
+        mon_cur_user: "Client / User",
+        mon_today: "Today",
+        mon_users_title: "Active Users Today",
+        mon_feed_title: "Live Event Stream",
+        mon_err_1h: "Errors (1h)",
         // Channels
         ch_title: "Providers & Channels Matrix",
         ch_sub: "Real-time daily remaining quota, minute RPM limits, and per-account breakdown",
@@ -330,6 +423,7 @@ const I18N = {
         ch_groq_tpm: "Live Minute Tokens (TPM)",
         ch_accounts_list: "Connected Accounts:",
         ch_test_all: "Test All",
+        ch_test: "Test",
         ch_rr_badge: "Equal Round-Robin",
         ch_direct_badge: "Direct High-Speed Routing",
         ch_col_id: "#ID",
@@ -533,6 +627,14 @@ function controlPlane(initialView = 'channels') {
         routingLogs: [],
         routingOutcome: 'all',
         routingSearch: '',
+        monitorData: { counts: {}, providers: [], nodes: [], active_users: [], feed: [] },
+        monitorStateFilter: 'all',
+        monitorZoom: 1.0,
+        monitorPanX: 0,
+        monitorPanY: 0,
+        monitorPanning: false,
+        monitorPanLast: { x: 0, y: 0 },
+        selectedMonitorNode: null,
         errorData: {},
         errorCodeFilter: 'all',
         selectedLog: null,
@@ -569,13 +671,18 @@ function controlPlane(initialView = 'channels') {
             this.fetchMetrics();
             if (this.currentView === 'usage') this.fetchUsage(this.usageDays);
             if (this.currentView === 'routing') this.fetchRoutingLogs();
+            if (this.currentView === 'monitor') this.fetchMonitor();
             if (this.currentView === 'traffic') {
                 this.fetchLogs(1);
                 this.fetchErrors(1);
             }
             if (this.currentView === 'tokens') this.fetchTokens();
             if (this.currentView === 'settings') this.fetchSettings();
-            setInterval(() => this.fetchMetrics(), 3000);
+            setInterval(() => {
+                this.fetchMetrics();
+                if (this.currentView === 'routing') this.fetchRoutingLogs();
+                if (this.currentView === 'monitor') this.fetchMonitor();
+            }, 3000);
             setInterval(() => {
                 if (this.currentView === 'traffic' && this.trafficLiveTail) {
                     this.refreshTrafficOrErrors(this.trafficPage || 1);
@@ -597,9 +704,15 @@ function controlPlane(initialView = 'channels') {
         switchView(viewName) {
             this.currentView = viewName;
             if (viewName === 'usage') {
-                this.fetchUsage(this.usageDays || 7);
+                if (this.usageDate) {
+                    this.fetchUsageByDate(this.usageDate);
+                } else {
+                    this.fetchUsage(this.usageDays || 7);
+                }
             } else if (viewName === 'routing') {
                 this.fetchRoutingLogs();
+            } else if (viewName === 'monitor') {
+                this.fetchMonitor();
             } else if (viewName === 'traffic') {
                 this.refreshTrafficOrErrors(this.trafficPage || 1);
                 if (this.trafficFilter !== 'errors') this.fetchErrors(1);
@@ -621,6 +734,7 @@ function controlPlane(initialView = 'channels') {
                 case 'channels': return this.t('nav_channels');
                 case 'models': return this.t('nav_models');
                 case 'routing': return this.t('nav_routing');
+                case 'monitor': return this.t('nav_monitor');
                 case 'usage': return this.t('nav_usage');
                 case 'traffic': return this.t('nav_traffic');
                 case 'playground': return this.t('nav_playground');
@@ -869,10 +983,222 @@ function controlPlane(initialView = 'channels') {
                 .then(d => { this.routingLogs = d.items || []; })
                 .catch(err => console.error('Routing logs fetch error:', err));
         },
+        fetchMonitor() {
+            fetch('/api/monitor')
+                .then(r => r.json())
+                .then(d => { this.monitorData = d; })
+                .catch(err => console.error('Monitor fetch error:', err));
+        },
+        monitorGroupedByProvider() {
+            const nodes = this.monitorData?.nodes || [];
+            const groups = {};
+            for (const ch of nodes) {
+                const p = ch.provider || 'Other';
+                if (!groups[p]) {
+                    groups[p] = { provider: p, channels: [], total: 0, active: 0, standby: 0, isolated: 0, disabled: 0 };
+                }
+                groups[p].channels.push(ch);
+                groups[p].total += 1;
+                groups[p][ch.state] = (groups[p][ch.state] || 0) + 1;
+            }
+            return Object.values(groups);
+        },
+        monitorMapHeight() {
+            const groups = this.monitorGroupedByProvider();
+            let total = 48;
+            for (const g of groups) {
+                total += Math.max(150, g.channels.length * 42) + 28;
+            }
+            return Math.max(660, total + 40);
+        },
+        resetGameMapView() {
+            this.monitorZoom = 1.0;
+            this.monitorPanX = 0;
+            this.monitorPanY = 0;
+            this.monitorStateFilter = 'all';
+        },
+        startMapPan(e) {
+            if (e.target.closest('[data-ch-id],[data-provider],[data-router]')) return;
+            this.monitorPanning = true;
+            this.monitorPanLast = { x: e.clientX, y: e.clientY };
+        },
+        onMapPan(e) {
+            if (!this.monitorPanning) return;
+            this.monitorPanX += e.clientX - this.monitorPanLast.x;
+            this.monitorPanY += e.clientY - this.monitorPanLast.y;
+            this.monitorPanLast = { x: e.clientX, y: e.clientY };
+        },
+        stopMapPan() {
+            this.monitorPanning = false;
+        },
+        onMapWheel(e) {
+            const delta = e.deltaY < 0 ? 0.1 : -0.1;
+            this.monitorZoom = Math.max(0.65, Math.min(1.8, Number((this.monitorZoom + delta).toFixed(2))));
+        },
+        handleGameMapClick(e) {
+            const chEl = e.target.closest('[data-ch-id]');
+            if (chEl) {
+                const cid = Number(chEl.getAttribute('data-ch-id'));
+                const found = (this.monitorData?.nodes || []).find(c => c.id === cid);
+                if (found) this.selectedMonitorNode = found;
+                return;
+            }
+            const provEl = e.target.closest('[data-provider]');
+            if (provEl) {
+                this.openProviderDetail(provEl.getAttribute('data-provider'));
+                return;
+            }
+            if (e.target.closest('[data-router]')) {
+                this.switchView('routing');
+            }
+        },
+        monitorGameMapSvg() {
+            const h = this.monitorMapHeight();
+            const cy = Math.round(h / 2);
+            const users = (this.monitorData?.active_users || []).slice(0, 5);
+            const groups = this.monitorGroupedByProvider();
+            const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+            let svg = `<svg class="w-full h-full" viewBox="0 0 1100 ${h}" preserveAspectRatio="xMidYMid meet">
+                <defs>
+                    <linearGradient id="riverActive" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stop-color="#2E86DE" />
+                        <stop offset="50%" stop-color="#48DBFB" />
+                        <stop offset="100%" stop-color="#10AC84" />
+                    </linearGradient>
+                    <filter id="handDrawn" x="-10%" y="-10%" width="120%" height="120%">
+                        <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="3" seed="7" result="noise" />
+                        <feDisplacementMap in="SourceGraphic" in2="noise" scale="5" xChannelSelector="R" yChannelSelector="G" />
+                    </filter>
+                    <filter id="spriteShadow" x="-20%" y="-20%" width="140%" height="140%">
+                        <feDropShadow dx="0" dy="6" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.55" />
+                    </filter>
+                </defs>
+                <image href="/static/img/game_map_terrain.jpg" x="0" y="0" width="1100" height="${h}" preserveAspectRatio="xMidYMid slice" />
+            `;
+
+            // 1. User Outpost Camps (Real 2D Sprites) + Organic Sandy Roads -> Central Router Castle
+            const uStep = 104;
+            const uStart = Math.round(cy - ((users.length - 1) * uStep) / 2);
+            users.forEach((u, idx) => {
+                const uy = uStart + idx * uStep;
+                const path = `M 122 ${uy} C 175 ${uy}, 190 ${cy}, 228 ${cy}`;
+                svg += `
+                    <g filter="url(#handDrawn)">
+                        <path d="${path}" fill="none" stroke="#4D5E24" stroke-width="22" stroke-linecap="round" />
+                        <path d="${path}" fill="none" stroke="#DFC78B" stroke-width="15" stroke-linecap="round" />
+                    </g>
+                    <path d="${path}" fill="none" stroke="#B89B5E" stroke-width="3.5" stroke-linecap="round" class="mdd-river-slow" />
+                    <g transform="translate(88, ${uy})">
+                        <ellipse cx="0" cy="22" rx="32" ry="10" fill="#1A2E12" fill-opacity="0.45" />
+                        <image href="/static/img/sprites/user_camp.png" x="-38" y="-34" width="76" height="64" filter="url(#spriteShadow)" />
+                        <text x="0" y="42" fill="#FEF3C7" font-size="11" font-family="JetBrains Mono, monospace" font-weight="bold" text-anchor="middle" stroke="#1E140B" stroke-width="3.5" paint-order="stroke">${esc(u.user)}</text>
+                        <text x="0" y="54" fill="#A7F3D0" font-size="9.5" font-family="JetBrains Mono, monospace" text-anchor="middle" stroke="#1E140B" stroke-width="3" paint-order="stroke">${u.requests} req</text>
+                    </g>
+                `;
+            });
+
+            // 2. Flowing Water Canals (Channels) + Top-Down Provider Buildings
+            let curY = 48;
+            const hqX = 314;
+            const pumpX = 560;
+            const bldX = 925;
+
+            for (const g of groups) {
+                const n = g.channels.length;
+                const blockH = Math.max(150, n * 42);
+                const step = blockH / Math.max(1, n);
+                const bldY = Math.round(curY + blockH / 2);
+                const pName = g.provider;
+                const isGem = pName.includes('Gemini');
+                const isGroq = pName.includes('Groq');
+                const brandCol = isGem ? '#3B82F6' : (isGroq ? '#F97316' : '#8B5CF6');
+                const statusCol = g.active > 0 ? '#10B981' : (g.isolated === n ? '#F59E0B' : brandCol);
+
+                g.channels.forEach((ch, idx) => {
+                    const py = Math.round(curY + step * (idx + 0.5));
+                    const st = ch.state;
+                    const dim = (this.monitorStateFilter === 'all' || this.monitorStateFilter === st) ? 1 : 0.16;
+                    const p1 = `M ${hqX} ${cy} C 415 ${cy}, 435 ${py}, ${pumpX} ${py}`;
+                    const p2 = `M ${pumpX} ${py} C 700 ${py}, 770 ${bldY}, ${bldX - 54} ${bldY}`;
+
+                    const bankCol = st === 'disabled' ? '#5C4033' : (st === 'isolated' ? '#78350F' : '#1B4F72');
+                    const waterCol = st === 'active' ? 'url(#riverActive)' : (st === 'isolated' ? '#F59E0B' : (st === 'disabled' ? '#A68B6B' : '#3498DB'));
+                    const waterOp = st === 'disabled' ? 0.55 : 0.92;
+
+                    const stText = st === 'active' ? 'BUSY' : (st === 'isolated' ? `${ch.cooldown_rem_sec}s` : (st === 'disabled' ? 'STOP' : ''));
+                    const stColor = st === 'active' ? '#6EE7B7' : (st === 'isolated' ? '#FDE68A' : '#FCA5A5');
+                    const modShort = esc((ch.current_model && ch.current_model !== '--') ? ch.current_model : ch.name);
+
+                    svg += `
+                        <g opacity="${dim}" data-ch-id="${ch.id}" style="cursor:pointer;">
+                            <g filter="url(#handDrawn)">
+                                <path d="${p1}" fill="none" stroke="${bankCol}" stroke-width="17" stroke-linecap="round" />
+                                <path d="${p1}" fill="none" stroke="${waterCol}" stroke-opacity="${waterOp}" stroke-width="${st === 'active' ? 11 : 8.5}" stroke-linecap="round" />
+                                <path d="${p2}" fill="none" stroke="${bankCol}" stroke-width="17" stroke-linecap="round" />
+                                <path d="${p2}" fill="none" stroke="${waterCol}" stroke-opacity="${waterOp}" stroke-width="${st === 'active' ? 11 : 8.5}" stroke-linecap="round" />
+                            </g>
+                            ${st === 'active' ? `<path d="${p1}" fill="none" stroke="#E0F2FE" stroke-width="3" stroke-linecap="round" class="mdd-river-flow" />` : ''}
+                            ${st === 'active' ? `<path d="${p2}" fill="none" stroke="#E0F2FE" stroke-width="3" stroke-linecap="round" class="mdd-river-flow" />` : ''}
+
+                            <!-- Wooden Plank Bridge over the River -->
+                            <g transform="translate(${pumpX}, ${py})">
+                                <rect x="-14" y="-13" width="28" height="26" rx="3" fill="#8B5A2B" stroke="#3E2411" stroke-width="2" />
+                                <line x1="-7" y1="-12" x2="-7" y2="12" stroke="#5C3A1B" stroke-width="1.5" />
+                                <line x1="0" y1="-12" x2="0" y2="12" stroke="#5C3A1B" stroke-width="1.5" />
+                                <line x1="7" y1="-12" x2="7" y2="12" stroke="#5C3A1B" stroke-width="1.5" />
+                                <circle cx="0" cy="0" r="8.5" fill="#1E293B" stroke="${st === 'active' ? '#10B981' : (st === 'isolated' ? '#F59E0B' : (st === 'disabled' ? '#EF4444' : '#38BDF8'))}" stroke-width="2" />
+                                <text x="0" y="3.5" fill="#FFFFFF" font-size="9.5" font-family="JetBrains Mono, monospace" font-weight="bold" text-anchor="middle">${ch.id}</text>
+                                <text x="20" y="3.5" fill="#FEF3C7" font-size="10.5" font-family="JetBrains Mono, monospace" stroke="#1E140B" stroke-width="3.5" paint-order="stroke">${esc(modShort.slice(0, 22))}</text>
+                                ${stText ? `<text x="178" y="3.5" fill="${stColor}" font-size="9.5" font-family="JetBrains Mono, monospace" font-weight="bold" stroke="#1E140B" stroke-width="3.5" paint-order="stroke">${stText}</text>` : ''}
+                            </g>
+                        </g>
+                    `;
+                });
+
+                // Real Hand-Drawn 2D Cartoon Provider Castle Sprite
+                const spriteImg = isGem
+                    ? '/static/img/sprites/gemini_citadel.png'
+                    : (isGroq ? '/static/img/sprites/groq_forge.png' : '/static/img/sprites/openrouter_tower.png');
+                const sw = isGem ? 96 : (isGroq ? 108 : 84);
+                const sh = isGem ? 122 : (isGroq ? 114 : 128);
+
+                svg += `
+                    <g transform="translate(${bldX}, ${bldY})" data-provider="${esc(pName)}" style="cursor:pointer;">
+                        <ellipse cx="0" cy="${Math.round(sh/2 - 12)}" rx="48" ry="14" fill="#1A2E12" fill-opacity="0.48" />
+                        <image href="${spriteImg}" x="${-Math.round(sw/2)}" y="${-Math.round(sh/2)}" width="${sw}" height="${sh}" filter="url(#spriteShadow)" />
+                        <text x="0" y="${Math.round(sh/2 + 12)}" fill="#FEF3C7" font-size="12" font-family="Inter, sans-serif" font-weight="700" text-anchor="middle" stroke="#1E140B" stroke-width="3.5" paint-order="stroke">${esc(pName)}</text>
+                        <text x="0" y="${Math.round(sh/2 + 26)}" fill="#A7F3D0" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="middle" stroke="#1E140B" stroke-width="3" paint-order="stroke">${g.active} / ${g.standby} / ${g.isolated + g.disabled}</text>
+                    </g>
+                `;
+                curY += blockH + 28;
+            }
+
+            // 3. Central Stone Router Castle Sprite
+            const lastMod = esc(this.data?.smart_router?.last_resolved || 'mdd-auto');
+            const decMs = this.data?.smart_router?.avg_decision_ms || 0;
+            svg += `
+                <g data-router="1" transform="translate(270, ${cy})" style="cursor:pointer;">
+                    <ellipse cx="0" cy="42" rx="52" ry="15" fill="#1A2E12" fill-opacity="0.5" />
+                    <image href="/static/img/sprites/router_castle.png" x="-58" y="-58" width="116" height="112" filter="url(#spriteShadow)" />
+                    <text x="0" y="66" fill="#FEF3C7" font-size="11" font-family="JetBrains Mono, monospace" font-weight="bold" text-anchor="middle" stroke="#1E140B" stroke-width="3.5" paint-order="stroke">ROUTER HQ</text>
+                    <text x="0" y="80" fill="#BAE6FD" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="middle" stroke="#1E140B" stroke-width="3" paint-order="stroke">${lastMod.slice(0, 16)} · ${decMs}ms</text>
+                </g>
+            `;
+
+            return svg + '</svg>';
+        },
+        formatAgo(sec) {
+            if (sec === null || sec === undefined) return '--';
+            const s = Number(sec);
+            if (s < 60) return `${s}s`;
+            if (s < 3600) return `${Math.floor(s / 60)}m`;
+            return `${Math.floor(s / 3600)}h`;
+        },
         copySelectedLog() {
             if (!this.selectedLog) return;
             navigator.clipboard?.writeText(JSON.stringify(this.selectedLog, null, 2))
-                .then(() => this.showToast('Copied JSON'));
+                .then(() => this.showToast(this.t('toast_copied_json')));
         },
         todayDateStr() {
             const d = new Date();
@@ -1050,20 +1376,20 @@ function controlPlane(initialView = 'channels') {
                 .then(r => r.json())
                 .then(() => {
                     this.fetchMetrics();
-                    this.showToast('Circuit breakers reset');
+                    this.showToast(this.t('toast_cb_reset'));
                 });
         },
         clearCache() {
             fetch('/api/system/clear-cache', { method: 'POST' })
                 .then(r => r.json())
-                .then(d => this.showToast(`Cache cleared (${d.entries_removed || 0})`));
+                .then(d => this.showToast(`${this.t('toast_cache_cleared')} (${d.entries_removed || 0})`));
         },
         rebuildRegistry() {
             fetch('/api/system/rebuild-registry', { method: 'POST' })
                 .then(r => r.json())
                 .then(d => {
                     this.fetchMetrics();
-                    this.showToast(`Metadata rebuilt (${d.models_count || 0} models)`);
+                    this.showToast(`${this.t('toast_reg_rebuilt')} (${d.models_count || 0})`);
                 });
         },
         pruneLogs() {
@@ -1071,7 +1397,7 @@ function controlPlane(initialView = 'channels') {
                 .then(r => r.json())
                 .then(d => {
                     this.fetchMetrics();
-                    this.showToast(`Pruned ${d.deleted_rows || 0} old logs`);
+                    this.showToast(`${this.t('toast_logs_pruned')} (${d.deleted_rows || 0})`);
                 });
         },
         testAllChannels(channels) {
@@ -1081,7 +1407,8 @@ function controlPlane(initialView = 'channels') {
             fetch('/api/errors', { method: 'DELETE' })
                 .then(() => {
                     this.fetchMetrics();
-                    this.showToast('Error logs cleared');
+                    this.fetchErrors(1);
+                    this.showToast(this.t('toast_errs_cleared'));
                 });
         },
         exportTrafficCsv() {

@@ -9,11 +9,20 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app.core import key_rotator, metadata_loader, settings_store, smart_router, upstream_client
+from app.core import (
+    adaptive_engine,
+    hedged_racer,
+    key_rotator,
+    metadata_loader,
+    settings_store,
+    smart_router,
+    upstream_client,
+)
 from app.core.database import get_connection, init_db
 from app.core.telemetry import (
     get_errors_paginated,
     get_live_metrics,
+    get_live_monitor,
     get_logs_paginated,
     get_model_detail,
     get_provider_detail,
@@ -23,6 +32,16 @@ from app.core.telemetry import (
 )
 
 router = APIRouter(prefix="/api", tags=["Dashboard API"])
+
+
+@router.get("/adaptive")
+async def api_adaptive_stats():
+    """Returns AIMD concurrency limits, Thompson Sampling arms, and Hedged Racing budget stats."""
+    return JSONResponse({
+        "adaptive": adaptive_engine.get_adaptive_snapshot(),
+        "hedging": hedged_racer.get_hedge_stats(),
+        "key_health": key_rotator.get_key_health_snapshot(),
+    })
 
 
 class PlaygroundRequest(BaseModel):
@@ -105,6 +124,11 @@ async def api_errors(
 @router.get("/routing-logs")
 async def api_routing_logs(limit: int = 50, outcome: str = "all", q: str = ""):
     return JSONResponse(get_routing_logs(limit=limit, outcome=outcome, q=q))
+
+
+@router.get("/monitor")
+async def api_monitor():
+    return JSONResponse(get_live_monitor())
 
 
 @router.get("/model-raw/{model_id:path}")

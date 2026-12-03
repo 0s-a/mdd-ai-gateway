@@ -24,9 +24,9 @@
 
             <select x-model="errorCodeFilter" @change="fetchErrors(1)" x-show="trafficFilter === 'errors'" class="bg-surface border border-borderline rounded-md px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
                 <option value="all" x-text="t('tr_err_all_codes')"></option>
-                <option value="429">429 Rate Limit</option>
-                <option value="5xx">5xx Upstream</option>
-                <option value="4xx">4xx Client/Auth</option>
+                <option value="429" x-text="t('tr_err_429')"></option>
+                <option value="5xx" x-text="t('tr_err_5xx')"></option>
+                <option value="4xx" x-text="t('tr_err_4xx')"></option>
             </select>
 
             <select x-model.number="trafficLimit" @change="refreshTrafficOrErrors(1)" class="bg-surface border border-borderline rounded-md px-2 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
@@ -35,10 +35,10 @@
                 <option value="100">100</option>
             </select>
 
-            <button @click="setTrafficFilter('all')" :class="trafficFilter === 'all' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors" x-text="t('tr_all')"></button>
-            <button @click="setTrafficFilter('gemini')" :class="trafficFilter === 'gemini' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors">Gemini</button>
-            <button @click="setTrafficFilter('groq')" :class="trafficFilter === 'groq' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors">Groq</button>
-            <button @click="setTrafficFilter('openrouter')" :class="trafficFilter === 'openrouter' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors">OpenRouter</button>
+            <button @click="setTrafficFilter('all')" :class="trafficFilter === 'all' ? 'bg-semiblue text-white font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors" x-text="t('tr_all')"></button>
+            <button @click="setTrafficFilter('gemini')" :class="trafficFilter === 'gemini' ? 'bg-semiblue text-white font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors">Gemini</button>
+            <button @click="setTrafficFilter('groq')" :class="trafficFilter === 'groq' ? 'bg-semiblue text-white font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors">Groq</button>
+            <button @click="setTrafficFilter('openrouter')" :class="trafficFilter === 'openrouter' ? 'bg-semiblue text-white font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors">OpenRouter</button>
             <button @click="setTrafficFilter('errors')" :class="trafficFilter === 'errors' ? 'bg-red-500 text-white font-medium' : 'bg-surface text-red-400 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent flex items-center gap-1.5 transition-colors">
                 <span x-text="t('tr_errors')"></span>
                 <span class="font-bold tabular-nums" x-text="`(${errorData.total ?? (data.telemetry?.recent_errors?.length || 0)})`"></span>
@@ -77,15 +77,15 @@
             <span class="text-white font-semibold tabular-nums" x-text="formatNumber(errorData.summary?.total_errors || 0)">0</span>
         </div>
         <div class="bg-surface border border-borderline rounded-md px-4 py-2.5 flex items-center justify-between">
-            <span class="text-zinc-400 font-sans">429 Rate Limit</span>
+            <span class="text-zinc-400 font-sans" x-text="t('tr_err_429')"></span>
             <span class="text-amber-400 font-semibold tabular-nums" x-text="formatNumber(errorData.summary?.rate_limits_429 || 0)">0</span>
         </div>
         <div class="bg-surface border border-borderline rounded-md px-4 py-2.5 flex items-center justify-between">
-            <span class="text-zinc-400 font-sans">5xx Upstream</span>
+            <span class="text-zinc-400 font-sans" x-text="t('tr_err_5xx')"></span>
             <span class="text-red-400 font-semibold tabular-nums" x-text="formatNumber(errorData.summary?.server_5xx || 0)">0</span>
         </div>
         <div class="bg-surface border border-borderline rounded-md px-4 py-2.5 flex items-center justify-between">
-            <span class="text-zinc-400 font-sans">4xx Client/Auth</span>
+            <span class="text-zinc-400 font-sans" x-text="t('tr_err_4xx')"></span>
             <span class="text-orange-400 font-semibold tabular-nums" x-text="formatNumber(errorData.summary?.client_4xx || 0)">0</span>
         </div>
     </div>
@@ -217,7 +217,7 @@
                     <h4 class="text-sm font-semibold text-white font-mono" x-text="selectedLog?.kind === 'error' ? `Error ${selectedLog?.status_code || ''}` : `HTTP 200 · ${selectedLog?.model || ''}`"></h4>
                 </div>
                 <div class="flex items-center gap-2">
-                    <button @click="copySelectedLog()" class="px-2.5 py-1 rounded border border-borderline bg-elevated hover:bg-[#313440] text-xs font-mono text-zinc-200">Copy JSON</button>
+                    <button @click="copySelectedLog()" class="px-2.5 py-1 rounded border border-borderline bg-elevated hover:bg-[#313440] text-xs font-mono text-zinc-200" x-text="t('tr_copy_json')"></button>
                     <button @click="selectedLog = null" class="text-zinc-400 hover:text-white text-sm px-2">✕</button>
                 </div>
             </div>
