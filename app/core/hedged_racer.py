@@ -58,40 +58,65 @@ def get_hedge_stats() -> dict:
     }
 
 
-async def _open_and_read_first_chunk(client, ch: dict, payload: dict, est_tokens: int):
+async def _read_first_non_empty(ait) -> bytes:
+    async for chunk in ait:
+        if chunk and chunk.strip():
+            return chunk
+    return b""
+
+
+async def _open_and_read_first_chunk(
+    client,
+    ch: dict,
+    payload: dict,
+    est_tokens: int,
+    attempt_timeout: float = 45.0,
+):
     """Opens a stream, waits for HTTP 200 + first non-empty chunk, and returns (resp, first_chunk, ch, lease_id, t0)."""
     t0 = time.monotonic()
-    lease_id = key_rotator.reserve_channel_quota(ch["id"], est_tokens=est_tokens)
+    model_id = payload.get("model", "")
+    lease_id = key_rotator.reserve_channel_quota(
+        ch["id"],
+        est_tokens=est_tokens,
+        model_id=model_id,
+        quota_scope=ch.get("quota_scope"),
+        provider_type=ch.get("type", 0),
+    )
     adaptive_engine.acquire_channel(ch["id"])
+    cap = key_rotator.get_model_output_cap(ch, model_id)
+    send_payload = payload
+    if cap and cap > 0:
+        send_payload = dict(payload)
+        cur_max = send_payload.get("max_tokens")
+        send_payload["max_tokens"] = min(int(cur_max), cap) if isinstance(cur_max, int) else cap
+
     resp = None
     try:
-        resp = await upstream_client.send_stream_direct(client, ch, payload)
+        resp = await upstream_client.send_stream_direct(client, ch, send_payload, timeout=attempt_timeout)
         if resp.status_code != 200:
             err_body = await resp.aread()
-            hdrs = resp.headers
+            hdrs = dict(resp.headers)
             status = resp.status_code
             await resp.aclose()
             key_rotator.release_channel_quota(lease_id)
-            adaptive_engine.release_channel(ch["id"], payload["model"], status)
+            adaptive_engine.release_channel(ch["id"], model_id, status)
             return {"ok": False, "status": status, "err_body": err_body, "headers": hdrs, "ch": ch, "t0": t0}
 
         ait = resp.aiter_bytes()
-        first_chunk = b""
-        async for chunk in ait:
-            if chunk and chunk.strip():
-                first_chunk = chunk
-                break
+        first_chunk = await asyncio.wait_for(_read_first_non_empty(ait), timeout=attempt_timeout)
         if not first_chunk:
+            hdrs = dict(resp.headers)
             await resp.aclose()
             key_rotator.release_channel_quota(lease_id)
-            adaptive_engine.release_channel(ch["id"], payload["model"], 502)
-            return {"ok": False, "status": 502, "err_body": b"Empty stream", "headers": {}, "ch": ch, "t0": t0}
+            adaptive_engine.release_channel(ch["id"], model_id, 502)
+            return {"ok": False, "status": 502, "err_body": b"Empty stream", "headers": hdrs, "ch": ch, "t0": t0}
 
         return {
             "ok": True,
             "resp": resp,
             "ait": ait,
             "first_chunk": first_chunk,
+            "headers": dict(resp.headers),
             "ch": ch,
             "lease_id": lease_id,
             "t0": t0,
@@ -103,7 +128,7 @@ async def _open_and_read_first_chunk(client, ch: dict, payload: dict, est_tokens
             except Exception:
                 pass
         key_rotator.release_channel_quota(lease_id)
-        adaptive_engine.release_channel(ch["id"], payload["model"], 200)
+        adaptive_engine.cancel_channel(ch["id"])
         raise
     except Exception as exc:
         if resp is not None:
@@ -111,9 +136,11 @@ async def _open_and_read_first_chunk(client, ch: dict, payload: dict, est_tokens
                 await resp.aclose()
             except Exception:
                 pass
+        err_code = upstream_client.exception_status_code(exc)
+        err_msg = upstream_client.format_upstream_exception(exc)
         key_rotator.release_channel_quota(lease_id)
-        adaptive_engine.release_channel(ch["id"], payload["model"], 502)
-        return {"ok": False, "status": 502, "err_body": str(exc).encode(), "headers": {}, "ch": ch, "t0": t0}
+        adaptive_engine.release_channel(ch["id"], payload["model"], err_code)
+        return {"ok": False, "status": err_code, "err_body": err_msg.encode("utf-8"), "headers": {}, "ch": ch, "t0": t0}
 
 
 async def _close_winner(res: dict) -> None:
@@ -123,10 +150,17 @@ async def _close_winner(res: dict) -> None:
         except Exception:
             pass
         key_rotator.release_channel_quota(res["lease_id"])
-        adaptive_engine.release_channel(res["ch"]["id"], "hedged_cancel", 200)
+        adaptive_engine.cancel_channel(res["ch"]["id"])
 
 
-async def race_first_chunk(client, primary_ch: dict, backup_ch: dict | None, payload: dict, est_tokens: int) -> dict:
+async def race_first_chunk(
+    client,
+    primary_ch: dict,
+    backup_ch: dict | None,
+    payload: dict,
+    est_tokens: int,
+    attempt_timeout: float = 45.0,
+) -> dict:
     """
     Executes primary_ch; if it stalls past adaptive TTFT deadline and backup_ch is available
     within the 10% hedge budget, launches backup_ch and returns the first healthy stream.
@@ -135,37 +169,70 @@ async def race_first_chunk(client, primary_ch: dict, backup_ch: dict | None, pay
     ewma_s = adaptive_engine.get_channel_ewma_ttft_sec(primary_ch["id"])
     deadline = max(_MIN_DEADLINE_SEC, min(_MAX_DEADLINE_SEC, ewma_s * 1.5))
 
-    t_primary = asyncio.create_task(_open_and_read_first_chunk(client, primary_ch, payload, est_tokens))
+    t_primary = asyncio.create_task(
+        _open_and_read_first_chunk(client, primary_ch, payload, est_tokens, attempt_timeout=attempt_timeout)
+    )
 
     if not backup_ch or not can_hedge():
-        return await t_primary
+        res = await t_primary
+        res["failures"] = [] if res.get("ok") else [res]
+        return res
 
     done, _ = await asyncio.wait({t_primary}, timeout=deadline)
     if t_primary in done:
-        return t_primary.result()
+        res = t_primary.result()
+        res["failures"] = [] if res.get("ok") else [res]
+        return res
 
     # Primary stalled past adaptive TTFT deadline -> launch staggered hedge!
     _hedged_ts.append(time.monotonic())
     log.info("[HedgedRacer] Primary #%d stalled > %.1fs; hedging with #%d", primary_ch["id"], deadline, backup_ch["id"])
-    t_backup = asyncio.create_task(_open_and_read_first_chunk(client, backup_ch, payload, est_tokens))
+    t_backup = asyncio.create_task(
+        _open_and_read_first_chunk(client, backup_ch, payload, est_tokens, attempt_timeout=attempt_timeout)
+    )
 
     tasks = {t_primary, t_backup}
+    failures: list[dict] = []
+    last_res: dict | None = None
     while tasks:
         finished, tasks = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        winner: dict | None = None
         for task in finished:
             res = task.result()
+            last_res = res
             if res.get("ok"):
-                # Cancel remaining slower task
-                for rem in tasks:
-                    rem.cancel()
-                    try:
-                        rem_res = await rem
-                        if isinstance(rem_res, dict) and rem_res.get("ok"):
-                            await _close_winner(rem_res)
-                    except (asyncio.CancelledError, Exception):
-                        pass
-                return res
+                if winner is None:
+                    winner = res
+                else:
+                    await _close_winner(res)
+            else:
+                failures.append(res)
+        if winner is not None:
+            # Cancel remaining slower task
+            for rem in tasks:
+                rem.cancel()
+                try:
+                    rem_res = await rem
+                    if isinstance(rem_res, dict) and rem_res.get("ok"):
+                        await _close_winner(rem_res)
+                except (asyncio.CancelledError, Exception):
+                    pass
+            winner["failures"] = failures
+            return winner
         if not tasks:
-            return res
+            out = dict(
+                last_res
+                or {
+                    "ok": False,
+                    "status": 502,
+                    "err_body": b"Hedged race failed",
+                    "headers": {},
+                    "ch": primary_ch,
+                }
+            )
+            out["failures"] = failures
+            return out
 
-    return await t_primary
+    res = await t_primary
+    res["failures"] = [] if res.get("ok") else [res]
+    return res

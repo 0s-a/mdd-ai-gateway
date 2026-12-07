@@ -7,9 +7,8 @@ import time
 from datetime import datetime as _dt
 import httpx
 
-from app.core import key_rotator, metadata_loader, quotas, smart_router, telemetry_writer, upstream_client
+from app.core import key_rotator, providers, quotas, registry, smart_router, telemetry_writer, upstream_client
 from app.core.database import get_connection, init_db
-from app.core.models_catalog import MODEL_SPECS
 
 
 def get_recent_errors(limit: int = 15) -> list[dict]:
@@ -38,6 +37,28 @@ def get_recent_errors(limit: int = 15) -> list[dict]:
     except Exception:
         pass
     return errors
+
+
+def _compute_model_tier(model_id: str, endpoint_kind: str, context_window: int, status: str = "active") -> str:
+    ep = (endpoint_kind or "chat").lower()
+    if ep.startswith("audio"):
+        return "Audio"
+    if ep == "chat" and (status or "active") == "active":
+        mid_l = (model_id or "").lower()
+        if int(context_window or 0) >= 1_000_000 or any(
+            k in mid_l for k in ("550b", "120b", "397b", "gemini-4", "gemini-3.6", "gemini-3.5-flash", "gemini-3-flash")
+        ):
+            return "S"
+        return "A"
+    return "B"
+
+
+def _build_skills_list(endpoint_kind: str, caps: dict) -> list[str]:
+    skills = [endpoint_kind or "chat"]
+    for flag, label in (("tools", "tools"), ("vision", "vision"), ("reasoning", "reasoning"), ("structured_outputs", "json")):
+        if caps.get(flag):
+            skills.append(label)
+    return skills
 
 
 async def get_live_metrics(client: httpx.AsyncClient) -> dict:
@@ -77,22 +98,60 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
         telemetry["total_channels"] = tot_ch or 0
         telemetry["active_channels"] = act_ch or 0
 
-        # Active models per provider
-        cur.execute("SELECT type, models FROM channels WHERE status=1")
+        # Active verified chat models per provider from Foundation schema
+        cur.execute("""
+            SELECT c.type, cml.model_id, mc.display_name, mc.owned_by, mc.endpoint_kind,
+                   mc.context_window, mc.max_output_tokens, mc.supports_tools,
+                   mc.supports_vision, mc.supports_reasoning, mc.supports_json,
+                   mc.is_alias, mc.status, cml.entitlement,
+                   MAX(cml.rpm_limit), MAX(cml.rpd_limit), MAX(cml.tpm_limit),
+                   MAX(cml.itpm_limit), MAX(cml.otpm_limit), MAX(cml.max_output_cap),
+                   mc.family, mc.modality, mc.provider_constraints
+            FROM channel_model_limits cml
+            JOIN channels c ON c.id = cml.channel_id
+            LEFT JOIN models_catalog mc ON mc.model_id = cml.model_id
+            WHERE c.status = 1 AND cml.model_id != '*' AND cml.entitlement = 'verified'
+            GROUP BY c.type, cml.model_id
+        """)
         avail_map: dict[str, list[str]] = {}
-        all_active_models: list[tuple[str, str]] = []
-        type_names = {24: "Google Gemini", 1: "Groq Cloud", 20: "OpenRouter"}
-        for ctype, models_str in cur.fetchall():
-            pname = type_names.get(ctype, f"Provider #{ctype}")
+        all_active_models: list[tuple[str, str, dict]] = []
+        for row_m in cur.fetchall():
+            (
+                ctype, m_id, d_name, owned_by, ep_kind, ctx_w, max_out,
+                s_tools, s_vis, s_reas, s_json, is_alias, m_status, ent,
+                m_rpm, m_rpd, m_tpm, m_itpm, m_otpm, m_out_cap,
+                m_family, m_modality, m_constraints,
+            ) = row_m
+            pname = providers.get_provider_name(ctype)
             avail_map.setdefault(pname, [])
-            for m in (models_str or "").split(","):
-                m = m.strip()
-                if not m:
-                    continue
-                if (m, pname) not in all_active_models:
-                    all_active_models.append((m, pname))
-                if m not in avail_map[pname] and "whisper" not in m and "orpheus" not in m:
-                    avail_map[pname].append(m)
+            ep = ep_kind or "chat"
+            row_meta = {
+                "display_name": d_name or m_id,
+                "owned_by": owned_by or pname,
+                "family": m_family or "--",
+                "modality": m_modality or "text -> text",
+                "provider_constraints": m_constraints or "",
+                "endpoint_kind": ep,
+                "context_window": ctx_w or 0,
+                "max_output_tokens": max_out or 0,
+                "capabilities": {
+                    "tools": bool(s_tools),
+                    "vision": bool(s_vis),
+                    "reasoning": bool(s_reas),
+                    "structured_outputs": bool(s_json),
+                },
+                "is_alias": bool(is_alias),
+                "status": m_status or "active",
+                "rpm_limit": m_rpm,
+                "rpd_limit": m_rpd,
+                "tpm_limit": m_tpm,
+                "itpm_limit": m_itpm,
+                "otpm_limit": m_otpm,
+                "max_output_cap": m_out_cap,
+            }
+            all_active_models.append((m_id, pname, row_meta))
+            if ep == "chat" and not is_alias and m_id not in avail_map[pname]:
+                avail_map[pname].append(m_id)
         telemetry["available_models"] = {"MDD Smart Router": ["mdd-auto"], **avail_map}
 
         # Today model usage
@@ -107,36 +166,51 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
         # Catalog
         catalog_seen = set()
         catalog = []
-        for m_id, pname in all_active_models:
+        for idx_m, (m_id, pname, rmeta) in enumerate(all_active_models):
             if m_id in catalog_seen:
                 continue
             catalog_seen.add(m_id)
-            spec = MODEL_SPECS.get(m_id, {})
-            meta = metadata_loader.get_model_metadata(m_id) or {}
+            ssot_meta = registry.get_model(m_id) or {}
             usage = today_model_usage.get(m_id, {"reqs": 0, "tokens": 0})
+            ctx_val = rmeta["context_window"] or ssot_meta.get("context_window") or 0
+            out_val = rmeta["max_output_cap"] or rmeta["max_output_tokens"] or ssot_meta.get("max_output_tokens") or 0
+            lim_parts = []
+            if rmeta.get("rpm_limit"):
+                lim_parts.append(f"{rmeta['rpm_limit']} RPM")
+            if rmeta.get("rpd_limit"):
+                lim_parts.append(f"{rmeta['rpd_limit']} RPD")
+            if rmeta.get("tpm_limit"):
+                lim_parts.append(f"{rmeta['tpm_limit']} TPM")
+            if rmeta.get("itpm_limit"):
+                lim_parts.append(f"{rmeta['itpm_limit']} ITPM")
+            if rmeta.get("otpm_limit"):
+                lim_parts.append(f"{rmeta['otpm_limit']} OTPM")
             catalog.append({
                 "id": m_id,
-                "rank": spec.get("rank", 99),
-                "gateway_priority": spec.get("gateway_priority", 99),
-                "tier": spec.get("tier", "B"),
-                "iq_score": spec.get("iq_score", 70),
-                "provider": spec.get("provider", pname),
-                "context": spec.get("context", str(meta.get("context_window") or "-")),
-                "output": spec.get("output", str(meta.get("max_output") or "-")),
-                "speed_tps": spec.get("speed_tps", 0),
-                "speed": spec.get("speed", "-"),
+                "rank": idx_m + 1,
+                "gateway_priority": idx_m + 1,
+                "tier": _compute_model_tier(m_id, rmeta["endpoint_kind"], ctx_val, rmeta["status"]),
+                "iq_score": 0,
+                "provider": pname,
+                "family": rmeta["family"] or ssot_meta.get("family", "--"),
+                "modality": rmeta["modality"] or ssot_meta.get("modality", "text -> text"),
+                "endpoint_kind": rmeta["endpoint_kind"],
+                "provider_constraints": rmeta["provider_constraints"] or ssot_meta.get("provider_constraints", ""),
+                "context": f"{ctx_val:,}" if ctx_val else "-",
+                "output": f"{out_val:,}" if out_val else "-",
+                "speed_tps": 0,
+                "speed": "-",
                 "live_ttft_ms": smart_router.get_model_ttft(m_id),
-                "daily_limit": spec.get("daily_limit", 0),
-                "minute_limit": spec.get("minute_limit", "-"),
-                "limits": spec.get("limits", "-"),
-                "skills": spec.get("skills", ["General"]),
-                "description": spec.get("description", ""),
-                "capabilities": meta.get("capabilities", {}),
-                "pricing_per_1m": meta.get("pricing_per_1m", {"input": 0.0, "output": 0.0}),
+                "daily_limit": rmeta.get("rpd_limit") or 0,
+                "minute_limit": f"{rmeta['rpm_limit']} RPM" if rmeta.get("rpm_limit") else "-",
+                "limits": " | ".join(lim_parts) if lim_parts else "Shared / Unspecified",
+                "skills": _build_skills_list(rmeta["endpoint_kind"], rmeta["capabilities"]),
+                "description": rmeta["provider_constraints"] or rmeta["display_name"],
+                "capabilities": rmeta["capabilities"],
+                "pricing_per_1m": ssot_meta.get("pricing_per_1m", {"input": 0.0, "output": 0.0}),
                 "reqs_today": usage["reqs"],
                 "tokens_today": usage["tokens"],
             })
-        catalog.sort(key=lambda x: x["rank"])
         telemetry["models_catalog"] = catalog
 
         # Today totals
@@ -310,15 +384,26 @@ async def test_model_chat(client: httpx.AsyncClient, model: str, user_message: s
     payload = {
         "model": resolved_model,
         "messages": messages,
-        "max_tokens": 200,
+        "max_tokens": min(200, key_rotator.get_model_output_cap(ch, resolved_model) or 200),
         "temperature": 0.3,
     }
+    resp_headers: dict = {}
     try:
-        body, status = await upstream_client.send_non_stream_direct(client, ch, payload, timeout=20.0)
+        body, status = await upstream_client.send_non_stream_direct(
+            client, ch, payload, timeout=20.0, out_headers=resp_headers
+        )
         elapsed_sec = time.monotonic() - start_time
         elapsed_ms = round(elapsed_sec * 1000, 1)
         if status != 200:
-            key_rotator.mark_key_failure(ch["id"], status)
+            key_rotator.mark_key_failure(
+                ch["id"],
+                status,
+                model_id=resolved_model,
+                body=body,
+                headers=resp_headers,
+                provider_type=ch.get("type", 0),
+                quota_scope=ch.get("quota_scope"),
+            )
             telemetry_writer.record_error_log(ch, resolved_model, status, body.decode("utf-8", errors="ignore"))
             if row_id:
                 smart_router.update_routing_outcome(row_id, "error")
@@ -328,7 +413,14 @@ async def test_model_chat(client: httpx.AsyncClient, model: str, user_message: s
                 "latency_ms": elapsed_ms,
                 "error": body.decode("utf-8", errors="ignore"),
             }
-        key_rotator.mark_key_success(ch["id"])
+        if resp_headers:
+            from app.core import quota_tracker
+            quota_tracker.record_response_headers(
+                ch["id"], ch.get("type", 0), resolved_model, resp_headers, quota_scope=ch.get("quota_scope")
+            )
+        key_rotator.mark_key_success(
+            ch["id"], model_id=resolved_model, quota_scope=ch.get("quota_scope"), provider_type=ch.get("type", 0)
+        )
         smart_router.record_success(resolved_model, elapsed_ms)
         if row_id:
             smart_router.update_routing_outcome(row_id, "success")
@@ -354,7 +446,7 @@ async def test_model_chat(client: httpx.AsyncClient, model: str, user_message: s
 
 
 def _calc_model_cost(model_id: str, prompt_toks: int, comp_toks: int) -> float:
-    meta = metadata_loader.get_model_metadata(model_id)
+    meta = registry.get_model(model_id)
     if not meta:
         return 0.0
     p = meta.get("pricing_per_1m", {})
@@ -364,14 +456,14 @@ def _calc_model_cost(model_id: str, prompt_toks: int, comp_toks: int) -> float:
 
 
 def _channel_type_to_provider(ch_type: int | None, model_id: str = "") -> str:
-    if ch_type == 24:
-        return "Google Gemini"
-    if ch_type == 1:
-        return "Groq Cloud"
-    if ch_type == 20:
-        return "OpenRouter"
-    spec = MODEL_SPECS.get(model_id)
-    return spec.get("provider", "--") if spec else "--"
+    if ch_type is not None:
+        spec_p = providers.get_provider(ch_type)
+        if spec_p:
+            return spec_p.display_name
+    meta = registry.get_model(model_id) if model_id else None
+    if meta and meta.get("provider_type"):
+        return providers.get_provider_name(meta["provider_type"])
+    return "--"
 
 
 def get_usage_analytics(days: int = 7, date_str: str | None = None) -> dict:
@@ -569,27 +661,47 @@ def get_usage_analytics(days: int = 7, date_str: str | None = None) -> dict:
 
 
 def get_model_detail(model_id: str) -> dict:
-    meta = metadata_loader.get_model_metadata(model_id) or {}
-    spec = MODEL_SPECS.get(model_id, {})
+    meta = registry.get_model(model_id) or {}
+    prov_type = meta.get("provider_type")
+    prof = registry.get_free_tier_profile(prov_type, model_id) if prov_type else None
     health_obj = smart_router._health_registry.get(model_id)
 
+    lim_parts = []
+    if prof:
+        if prof.get("rpm_limit"):
+            lim_parts.append(f"{prof['rpm_limit']} RPM")
+        if prof.get("rpd_limit"):
+            lim_parts.append(f"{prof['rpd_limit']} RPD")
+        if prof.get("tpm_limit"):
+            lim_parts.append(f"{prof['tpm_limit']} TPM")
+        if prof.get("itpm_limit"):
+            lim_parts.append(f"{prof['itpm_limit']} ITPM")
+        if prof.get("otpm_limit"):
+            lim_parts.append(f"{prof['otpm_limit']} OTPM")
+
+    ep_kind = meta.get("endpoint_kind", "chat")
+    caps = meta.get("capabilities") or {}
     detail: dict = {
         "id": model_id,
         "display_name": meta.get("display_name") or model_id,
-        "developer": meta.get("developer") or spec.get("provider", "--"),
-        "provider": spec.get("provider") or meta.get("developer", "--"),
-        "tier": spec.get("tier", "--"),
-        "iq_score": spec.get("iq_score"),
-        "rank": spec.get("rank"),
-        "gateway_priority": spec.get("gateway_priority"),
-        "description": spec.get("description", ""),
-        "skills": spec.get("skills", []),
-        "speed_tps": spec.get("speed_tps", 0),
-        "speed": spec.get("speed", "--"),
-        "daily_limit": spec.get("daily_limit", 0),
-        "minute_limit": spec.get("minute_limit", "--"),
-        "limits": spec.get("limits", "--"),
-        "metadata": meta,
+        "developer": meta.get("owned_by") or "--",
+        "provider": providers.get_provider_name(prov_type) if prov_type else "--",
+        "tier": _compute_model_tier(model_id, ep_kind, int(meta.get("context_window") or 0), meta.get("status", "active")),
+        "iq_score": None,
+        "rank": None,
+        "gateway_priority": None,
+        "description": (prof or {}).get("evidence_note") or meta.get("provider_constraints") or "",
+        "skills": _build_skills_list(ep_kind, caps),
+        "speed_tps": 0,
+        "speed": "--",
+        "daily_limit": (prof or {}).get("rpd_limit") or 0,
+        "minute_limit": f"{prof['rpm_limit']} RPM" if (prof and prof.get("rpm_limit")) else "--",
+        "limits": " | ".join(lim_parts) if lim_parts else "--",
+        "metadata": {
+            **meta,
+            "max_output": meta.get("max_output") or meta.get("max_output_tokens") or 0,
+            "capabilities": caps,
+        },
         "health": {
             "circuit_state": health_obj.state if health_obj else "CLOSED",
             "ttft_ms": health_obj.ttft_ema_ms if health_obj else None,
@@ -605,15 +717,31 @@ def get_model_detail(model_id: str) -> dict:
         conn = get_connection()
         cur = conn.cursor()
 
-        cur.execute("SELECT id, name, type, status, models FROM channels ORDER BY id ASC")
-        for ch_id, ch_name, ch_type, ch_status, ch_models in cur.fetchall():
-            if model_id in {m.strip() for m in (ch_models or "").split(",") if m.strip()}:
-                detail["channels"].append({
-                    "id": ch_id,
-                    "name": ch_name,
-                    "provider": _channel_type_to_provider(ch_type, model_id),
-                    "status": "Active" if ch_status == 1 else "Disabled",
-                })
+        cur.execute(
+            """SELECT c.id, c.name, c.type, c.status, cml.entitlement,
+                      cml.rpm_limit, cml.rpd_limit, cml.tpm_limit, cml.itpm_limit, cml.otpm_limit,
+                      cml.limit_source, cml.evidence_note
+               FROM channel_model_limits cml
+               JOIN channels c ON c.id = cml.channel_id
+               WHERE cml.model_id = ?
+               ORDER BY c.id ASC""",
+            (model_id,),
+        )
+        for ch_id, ch_name, ch_type, ch_status, ent, rpm, rpd, tpm, itpm, otpm, src, note in cur.fetchall():
+            detail["channels"].append({
+                "id": ch_id,
+                "name": ch_name,
+                "provider": _channel_type_to_provider(ch_type, model_id),
+                "status": "Active" if ch_status == 1 else "Disabled",
+                "entitlement": ent,
+                "rpm_limit": rpm,
+                "rpd_limit": rpd,
+                "tpm_limit": tpm,
+                "itpm_limit": itpm,
+                "otpm_limit": otpm,
+                "limit_source": src,
+                "evidence_note": note,
+            })
 
         r_today = cur.execute(
             "SELECT COUNT(*), COALESCE(SUM(prompt_tokens + completion_tokens), 0) FROM logs WHERE model_name=? AND created_at >= strftime('%s', 'now', 'localtime', 'start of day', 'utc')",
@@ -941,9 +1069,18 @@ def get_live_monitor() -> dict:
     cur = conn.cursor()
 
     channels_rows = cur.execute(
-        """SELECT id, name, type, status, rpm_limit, rpd_limit, priority, models
+        """SELECT id, name, type, status, priority
            FROM channels ORDER BY type ASC, priority ASC, id ASC"""
     ).fetchall()
+
+    cml_rows = cur.execute(
+        """SELECT channel_id, model_id, rpm_limit, rpd_limit
+           FROM channel_model_limits
+           WHERE entitlement = 'verified'"""
+    ).fetchall()
+    ch_cml_map: dict[int, list[tuple]] = {}
+    for cid_l, mid_l, rpm_l, rpd_l in cml_rows:
+        ch_cml_map.setdefault(cid_l, []).append((mid_l, rpm_l, rpd_l))
 
     # Last request per channel
     last_req_rows = cur.execute(
@@ -1021,7 +1158,7 @@ def get_live_monitor() -> dict:
     counts = {"total": 0, "active": 0, "standby": 0, "isolated": 0, "disabled": 0}
     providers_summary: dict[str, dict] = {}
 
-    for cid, name, ctype, status, rpm_lim, rpd_lim, prio, models_str in channels_rows:
+    for cid, name, ctype, status, prio in channels_rows:
         prov = _channel_type_to_provider(ctype, "")
         kh = key_snap.get(cid, {})
         last_req = last_req_map.get(cid)
@@ -1046,7 +1183,18 @@ def get_live_monitor() -> dict:
         ps["total"] += 1
         ps[state] += 1
 
-        models_list = [m.strip() for m in (models_str or "").split(",") if m.strip()]
+        entries = ch_cml_map.get(cid, [])
+        pool = next((e for e in entries if e[0] == "*"), None)
+        models_list = [e[0] for e in entries if e[0] != "*"]
+        if pool:
+            rpm_lim = pool[1] or 20
+            rpd_lim = pool[2] or 50
+        else:
+            rpms = [e[1] for e in entries if e[1] is not None]
+            rpds = [e[2] for e in entries if e[2] is not None]
+            rpm_lim = max(rpms) if rpms else 0
+            rpd_lim = sum(rpds) if rpds else 0
+
         nodes.append({
             "id": cid,
             "name": name,
@@ -1056,9 +1204,9 @@ def get_live_monitor() -> dict:
             "status_enabled": status == 1,
             "priority": prio,
             "rpm_used": rpm_used,
-            "rpm_limit": rpm_lim or 15,
+            "rpm_limit": rpm_lim,
             "rpd_used": rpd_used,
-            "rpd_limit": rpd_lim or 1500,
+            "rpd_limit": rpd_lim,
             "tokens_today": toks_today,
             "errors_1h": errs_1h,
             "cooldown_rem_sec": kh.get("cooldown_rem_sec", 0),

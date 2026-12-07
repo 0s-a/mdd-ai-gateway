@@ -70,6 +70,14 @@ def acquire_channel(channel_id: int) -> None:
         st.last_updated = time.monotonic()
 
 
+def cancel_channel(channel_id: int) -> None:
+    """Decrements in_flight for a cancelled attempt without mutating AIMD limit or Thompson stats."""
+    with _lock:
+        st = _get_aimd_unlocked(channel_id)
+        st.in_flight = max(0, st.in_flight - 1)
+        st.last_updated = time.monotonic()
+
+
 def release_channel(
     channel_id: int,
     model: str,

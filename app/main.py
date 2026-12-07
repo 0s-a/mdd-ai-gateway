@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.config import STATIC_DIR
-from app.core import canary_prober
+from app.core import canary_prober, quota_tracker
 from app.core.database import init_db
 from app.routers import api, pages, v1
 
@@ -18,6 +18,7 @@ from app.routers import api, pages, v1
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    quota_tracker.hydrate_from_db(force=True)
     app.state.http_client = httpx.AsyncClient(
         limits=httpx.Limits(
             max_connections=100,

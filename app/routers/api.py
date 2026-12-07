@@ -3,6 +3,7 @@ Dashboard API Router: Telemetry, Playground, Channels CRUD + Test,
 API Tokens management, and Live Gateway Settings.
 """
 
+import hashlib
 import secrets
 import time
 from fastapi import APIRouter, Request
@@ -11,14 +12,17 @@ from pydantic import BaseModel
 
 from app.core import (
     adaptive_engine,
+    discovery,
     hedged_racer,
     key_rotator,
-    metadata_loader,
+    providers,
+    quota_tracker,
+    registry,
     settings_store,
     smart_router,
     upstream_client,
 )
-from app.core.database import get_connection, init_db
+from app.core.database import _extract_owner_label, get_connection, init_db
 from app.core.telemetry import (
     get_errors_paginated,
     get_live_metrics,
@@ -54,10 +58,11 @@ class ChannelCreateRequest(BaseModel):
     type: int = 24
     key: str
     base_url: str = ""
+    tier: str = "free"
+    account_group: str = ""
+    owner_label: str = ""
     models: str = ""
     priority: int = 10
-    rpm_limit: int = 15
-    rpd_limit: int = 1500
 
 
 class ChannelUpdateRequest(BaseModel):
@@ -65,10 +70,11 @@ class ChannelUpdateRequest(BaseModel):
     type: int | None = None
     key: str | None = None
     base_url: str | None = None
+    tier: str | None = None
+    account_group: str | None = None
+    owner_label: str | None = None
     models: str | None = None
     priority: int | None = None
-    rpm_limit: int | None = None
-    rpd_limit: int | None = None
 
 
 class TokenCreateRequest(BaseModel):
@@ -133,9 +139,9 @@ async def api_monitor():
 
 @router.get("/model-raw/{model_id:path}")
 async def api_model_raw(model_id: str):
-    raw = metadata_loader.get_model_raw_json(model_id)
+    raw = registry.get_model(model_id)
     if raw is None:
-        return JSONResponse(status_code=404, content={"error": "Raw metadata not found"})
+        return JSONResponse(status_code=404, content={"error": "Model metadata not found"})
     return JSONResponse({"id": model_id, "raw": raw})
 
 
@@ -155,25 +161,42 @@ async def api_provider_detail(provider_name: str, request: Request):
 @router.post("/channels")
 async def api_create_channel(payload: ChannelCreateRequest):
     init_db()
+    clean_key = payload.key.strip()
+    fp = hashlib.sha256(clean_key.encode("utf-8")).hexdigest()[:8] if clean_key else ""
+    prov = providers.get_provider(payload.type)
+    q_scope = prov.quota_scope if prov else "per_model"
+    r_tz = prov.reset_timezone if prov else "UTC"
+    owner_label = (payload.owner_label or "").strip() or _extract_owner_label(payload.name)
+    now = int(time.time())
+
     conn = get_connection()
     cur = conn.execute(
-        """INSERT INTO channels (name, type, key, base_url, models, status, priority, weight, rpm_limit, rpd_limit, created_at)
-           VALUES (?, ?, ?, ?, ?, 1, ?, 1, ?, ?, ?)""",
+        """INSERT INTO channels (
+               name, type, key, key_fingerprint, base_url,
+               tier, account_group, owner_label, quota_scope, reset_timezone,
+               status, priority, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)""",
         (
             payload.name.strip(),
             payload.type,
-            payload.key.strip(),
+            clean_key,
+            fp,
             payload.base_url.strip(),
-            payload.models.strip(),
+            (payload.tier or "free").strip(),
+            (payload.account_group or f"{prov.slug if prov else 'prov'}_{fp}").strip(),
+            owner_label,
+            q_scope,
+            r_tz,
             payload.priority,
-            payload.rpm_limit,
-            payload.rpd_limit,
-            int(time.time()),
+            now,
         ),
     )
     new_id = cur.lastrowid
     conn.commit()
     conn.close()
+    discovery.seed_foundation_from_ssot()
+    if payload.models and payload.models.strip():
+        discovery.sync_channel_models_override(new_id, payload.type, payload.models)
     key_rotator.invalidate_cache()
     return JSONResponse({"id": new_id, "status": "created"})
 
@@ -181,18 +204,25 @@ async def api_create_channel(payload: ChannelCreateRequest):
 @router.put("/channels/{channel_id}")
 async def api_update_channel(channel_id: int, payload: ChannelUpdateRequest):
     conn = get_connection()
-    row = conn.execute("SELECT id FROM channels WHERE id = ?", (channel_id,)).fetchone()
+    row = conn.execute("SELECT id, type FROM channels WHERE id = ?", (channel_id,)).fetchone()
     if not row:
         conn.close()
         return JSONResponse(status_code=404, content={"error": "Channel not found"})
 
     fields = []
     values = []
-    for col in ("name", "type", "key", "base_url", "models", "priority", "rpm_limit", "rpd_limit"):
+    for col in ("name", "type", "key", "base_url", "tier", "account_group", "owner_label", "priority"):
         val = getattr(payload, col)
         if val is not None:
-            if col == "key" and not str(val).strip():
-                continue  # keep existing key if left blank on edit
+            if col == "key":
+                clean_k = str(val).strip()
+                if not clean_k:
+                    continue
+                fields.append("key = ?")
+                values.append(clean_k)
+                fields.append("key_fingerprint = ?")
+                values.append(hashlib.sha256(clean_k.encode("utf-8")).hexdigest()[:8])
+                continue
             fields.append(f"{col} = ?")
             values.append(val.strip() if isinstance(val, str) else val)
 
@@ -201,6 +231,9 @@ async def api_update_channel(channel_id: int, payload: ChannelUpdateRequest):
         conn.execute(f"UPDATE channels SET {', '.join(fields)} WHERE id = ?", tuple(values))
         conn.commit()
     conn.close()
+    if payload.models is not None and payload.models.strip():
+        target_type = payload.type if payload.type is not None else row[1]
+        discovery.sync_channel_models_override(channel_id, target_type, payload.models)
     key_rotator.invalidate_cache()
     return JSONResponse({"id": channel_id, "status": "updated"})
 
@@ -235,16 +268,24 @@ async def api_test_channel(channel_id: int, request: Request):
     """Tests a specific channel key live against its upstream provider."""
     conn = get_connection()
     row = conn.execute(
-        "SELECT id, name, type, key, base_url, models FROM channels WHERE id = ?",
+        "SELECT id, name, type, key, base_url FROM channels WHERE id = ?",
         (channel_id,),
     ).fetchone()
-    conn.close()
     if not row:
+        conn.close()
         return JSONResponse(status_code=404, content={"success": False, "error": "Channel not found"})
 
-    cid, name, ctype, key, base_url, models_str = row
-    models = [m.strip() for m in (models_str or "").split(",") if m.strip() and "whisper" not in m and "orpheus" not in m]
-    test_model = models[0] if models else "gemini-3.5-flash-lite"
+    cid, name, ctype, key, base_url = row
+    m_row = conn.execute(
+        """SELECT cml.model_id FROM channel_model_limits cml
+           LEFT JOIN models_catalog mc ON mc.model_id = cml.model_id
+           WHERE cml.channel_id = ? AND cml.model_id != '*' AND cml.entitlement = 'verified'
+                 AND COALESCE(mc.endpoint_kind, 'chat') = 'chat'
+           ORDER BY cml.model_id ASC LIMIT 1""",
+        (cid,),
+    ).fetchone()
+    conn.close()
+    test_model = m_row[0] if m_row else "gemini-3.5-flash-lite"
     ch = {"id": cid, "name": name, "type": ctype, "key": key, "base_url": base_url or ""}
 
     client = request.app.state.http_client
@@ -364,12 +405,13 @@ async def api_update_settings(request: Request):
 
 @router.post("/system/reset-circuits")
 async def api_reset_circuits():
-    """Resets all Smart Router Circuit Breakers and per-key cooldowns."""
+    """Resets all Smart Router Circuit Breakers and non-daily runtime cooldowns."""
     cb_cnt = len(smart_router._health_registry)
     smart_router._health_registry.clear()
     key_cnt = len(key_rotator._key_health)
     key_rotator._key_health.clear()
-    return JSONResponse({"status": "reset", "models_cleared": cb_cnt, "keys_cleared": key_cnt})
+    rt_cnt = quota_tracker.reset_runtime_states(include_daily=False)
+    return JSONResponse({"status": "reset", "models_cleared": cb_cnt, "keys_cleared": max(key_cnt, rt_cnt)})
 
 
 @router.post("/system/clear-cache")
@@ -381,9 +423,72 @@ async def api_clear_cache():
 
 @router.post("/system/rebuild-registry")
 async def api_rebuild_registry():
-    reg = metadata_loader.build_registry_file()
-    metadata_loader.load_all_metadata(force_reload=True)
-    return JSONResponse({"status": "rebuilt", "models_count": len(reg)})
+    cat = registry.reload_catalog()
+    seeded = discovery.seed_foundation_from_ssot()
+    return JSONResponse({"status": "rebuilt", "models_count": len(cat.get("models", {})), **seeded})
+
+
+# ─────────────────────── Foundation Inventory & Discovery ────────────────────
+
+@router.get("/foundation/inventory")
+async def api_foundation_inventory():
+    """Returns full SSOT inventory: providers, channels, models_catalog, channel_model_limits, and snapshots."""
+    return JSONResponse(discovery.get_foundation_inventory())
+
+
+@router.post("/foundation/discover")
+async def api_foundation_discover(request: Request):
+    """Triggers zero-cost live metadata & auth discovery across all active channels."""
+    client = request.app.state.http_client
+    result = await discovery.sync_all_channels(client)
+    quota_tracker.sync_runtime_states_from_db()
+    return JSONResponse({"status": "synced", **result})
+
+
+# ─────────────────────── Quota Matrix & Runtime Control ──────────────────────
+
+@router.get("/quotas/matrix")
+async def api_quotas_matrix():
+    """Returns full live (channel x model) quota matrix with limits, usage, remaining, and state."""
+    return JSONResponse(quota_tracker.get_quota_matrix())
+
+
+@router.post("/quotas/sync")
+async def api_quotas_sync(request: Request):
+    """Rolls over expired cooldowns/daily blocks and refreshes OpenRouter /auth/key balances."""
+    rolled = quota_tracker.rollover_expired_states()
+    client = getattr(request.app.state, "http_client", None)
+    or_res = await discovery.sync_openrouter_auth_keys(client) if client else []
+    quota_tracker.sync_runtime_states_from_db()
+    return JSONResponse({
+        "status": "synced",
+        "rolled_over": rolled,
+        "openrouter_channels": len(or_res),
+        "matrix": quota_tracker.get_quota_matrix(),
+    })
+
+
+@router.post("/quotas/reset-state")
+async def api_quotas_reset_state(request: Request):
+    """Manually clears runtime isolation states (optionally for a single channel/model or daily)."""
+    body = {}
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    channel_id = body.get("channel_id")
+    model_id = body.get("model_id")
+    include_daily = bool(body.get("include_daily", False))
+    cleared = quota_tracker.reset_runtime_states(
+        channel_id=int(channel_id) if channel_id is not None else None,
+        model_id=str(model_id) if model_id else None,
+        include_daily=include_daily,
+    )
+    if channel_id is not None:
+        key_rotator._key_health.pop(int(channel_id), None)
+    else:
+        key_rotator._key_health.clear()
+    return JSONResponse({"status": "reset", "cleared": cleared})
 
 
 @router.post("/system/prune-logs")
