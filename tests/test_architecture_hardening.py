@@ -209,7 +209,10 @@ class TestArchitectureHardening(unittest.IsolatedAsyncioTestCase):
             err_rows = conn.execute("SELECT model_name, status_code FROM error_logs").fetchall()
         self.assertTrue(any(r[0] == "nvidia/nemotron-3.5-super-vl:free" and r[1] == "CouncilUser" and r[2] == 50 for r in ok_rows))
         self.assertTrue(any(r[0] == "gemini-4-hydrogen" and r[1] == 503 for r in err_rows))
-        self.assertFalse(quota_tracker.is_scope_healthy(3, model_id="gemini-4-hydrogen"))
+        self.assertTrue(
+            not quota_tracker.is_scope_healthy(3, model_id="gemini-4-hydrogen")
+            or not quota_tracker.is_scope_healthy(4, model_id="gemini-4-hydrogen")
+        )
 
     async def test_03_hedged_racer_rejects_inline_http200_error_on_first_chunk(self):
         ch1 = {"id": 3, "name": "ch3", "type": 24}

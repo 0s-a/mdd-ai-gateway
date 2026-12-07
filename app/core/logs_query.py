@@ -30,6 +30,17 @@ def _resolve_provider_type_filter(provider: str) -> int | None:
     return None
 
 
+_LOG_SORT_COLUMNS: dict[str, str] = {
+    "id": "l.id",
+    "time": "l.created_at",
+    "prompt_tokens": "l.prompt_tokens",
+    "completion_tokens": "l.completion_tokens",
+    "total_tokens": "(l.prompt_tokens + l.completion_tokens)",
+    "latency_sec": "l.use_time",
+    "ttft_ms": "COALESCE(l.ttft_ms, 0)",
+}
+
+
 def get_recent_errors(limit: int = 15) -> list[dict]:
     """Reads recent upstream errors from error_logs table in mdd_gateway.db."""
     errors = []
@@ -68,6 +79,8 @@ def get_logs_paginated(
     mode: str = "all",
     date_str: str | None = None,
     q: str = "",
+    sort_by: str = "id",
+    sort_dir: str = "desc",
 ) -> dict:
     """Paginated & filtered request logs from mdd_gateway.db using channel/catalog provider type."""
     page = max(1, int(page or 1))
@@ -88,6 +101,8 @@ def get_logs_paginated(
         where_parts.append("l.is_stream = 0")
     elif mode == "cache":
         where_parts.append("l.cache_hit = 1")
+    elif mode == "failover":
+        where_parts.append("l.outcome = 'failover'")
 
     if date_str:
         try:
@@ -108,6 +123,9 @@ def get_logs_paginated(
         params.extend([like, like, like, like, like])
 
     where_sql = " AND ".join(where_parts)
+    clean_sort = sort_by if sort_by in _LOG_SORT_COLUMNS else "id"
+    order_col = _LOG_SORT_COLUMNS[clean_sort]
+    clean_dir = "ASC" if str(sort_dir or "").strip().lower() == "asc" else "DESC"
 
     with db_connection() as conn:
         cur = conn.cursor()
@@ -140,7 +158,7 @@ def get_logs_paginated(
                 LEFT JOIN channels c ON l.channel_id = c.id
                 LEFT JOIN models_catalog mc ON mc.model_id = l.model_name
                 WHERE {where_sql}
-                ORDER BY l.id DESC
+                ORDER BY {order_col} {clean_dir}, l.id DESC
                 LIMIT ? OFFSET ?""",
             tuple(params + [limit, offset]),
         ).fetchall()
@@ -174,6 +192,8 @@ def get_logs_paginated(
         "page": page,
         "limit": limit,
         "pages": total_pages,
+        "sort": clean_sort,
+        "dir": clean_dir.lower(),
         "summary": {
             "total_tokens": total_toks,
             "avg_latency_sec": round(avg_lat or 0.0, 2),
@@ -185,6 +205,7 @@ def get_errors_paginated(
     page: int = 1,
     limit: int = 30,
     code: str = "all",
+    provider: str = "all",
     date_str: str | None = None,
     q: str = "",
 ) -> dict:
@@ -202,6 +223,11 @@ def get_errors_paginated(
         where_parts.append("e.status_code >= 500 AND e.status_code < 600")
     elif code == "4xx":
         where_parts.append("e.status_code >= 400 AND e.status_code < 500")
+
+    ptype = _resolve_provider_type_filter(provider)
+    if ptype is not None:
+        where_parts.append("COALESCE(c.type, mc.provider_type) = ?")
+        params.append(ptype)
 
     if date_str:
         try:
@@ -231,6 +257,8 @@ def get_errors_paginated(
                        COALESCE(SUM(CASE WHEN e.status_code >= 500 THEN 1 ELSE 0 END), 0),
                        COALESCE(SUM(CASE WHEN e.status_code >= 400 AND e.status_code < 500 AND e.status_code != 429 THEN 1 ELSE 0 END), 0)
                 FROM error_logs e
+                LEFT JOIN channels c ON e.channel_id = c.id
+                LEFT JOIN models_catalog mc ON mc.model_id = e.model_name
                 WHERE {where_sql}""",
             tuple(params),
         ).fetchone()
@@ -245,6 +273,8 @@ def get_errors_paginated(
                        COALESCE(e.request_id, ''),
                        COALESCE(e.error_class, '')
                 FROM error_logs e
+                LEFT JOIN channels c ON e.channel_id = c.id
+                LEFT JOIN models_catalog mc ON mc.model_id = e.model_name
                 WHERE {where_sql}
                 ORDER BY e.id DESC
                 LIMIT ? OFFSET ?""",
@@ -281,65 +311,122 @@ def get_errors_paginated(
     }
 
 
-def get_routing_logs(limit: int = 50, outcome: str = "all", q: str = "") -> dict:
-    """Recent smart-router decisions from routing_log."""
-    limit = max(10, min(150, int(limit or 50)))
+def get_routing_logs(
+    page: int = 1,
+    limit: int = 30,
+    outcome: str = "all",
+    provider: str = "all",
+    date_str: str | None = None,
+    q: str = "",
+) -> dict:
+    """Paginated & filtered smart-router decisions from routing_log."""
+    page = max(1, int(page or 1))
+    limit = max(10, min(150, int(limit or 30)))
+    offset = (page - 1) * limit
     where_parts = ["1=1"]
     params: list = []
 
     if outcome == "failover":
-        where_parts.append("(failover_used = 1 OR outcome = 'failover')")
+        where_parts.append("(r.failover_used = 1 OR r.outcome = 'failover')")
     elif outcome == "direct":
-        where_parts.append("(COALESCE(failover_used, 0) = 0 AND outcome != 'failover')")
+        where_parts.append("(COALESCE(r.failover_used, 0) = 0 AND r.outcome IN ('direct', 'success', 'ok', 'stream_ok'))")
+    elif outcome == "error":
+        where_parts.append("r.outcome IN ('error', 'all_failed')")
+    elif outcome == "cancelled":
+        where_parts.append("r.outcome = 'cancelled'")
+    elif outcome == "pending":
+        where_parts.append("r.outcome = 'pending'")
+
+    ptype = _resolve_provider_type_filter(provider)
+    if ptype is not None:
+        where_parts.append("mc.provider_type = ?")
+        params.append(ptype)
+
+    if date_str:
+        try:
+            dt_obj = _dt.strptime(date_str.strip(), "%Y-%m-%d")
+            s_ts = int(dt_obj.timestamp())
+            where_parts.append("r.ts >= ? AND r.ts < ?")
+            params.extend([s_ts, s_ts + 86400])
+        except ValueError:
+            pass
 
     if q and q.strip():
         like = f"%{q.strip().lower()}%"
         where_parts.append(
-            "(LOWER(requested) LIKE ? OR LOWER(resolved) LIKE ? OR LOWER(reason) LIKE ? "
-            "OR LOWER(COALESCE(request_id, '')) LIKE ? OR LOWER(COALESCE(final_model, '')) LIKE ?)"
+            "(LOWER(r.requested) LIKE ? OR LOWER(r.resolved) LIKE ? OR LOWER(r.reason) LIKE ? "
+            "OR LOWER(COALESCE(r.request_id, '')) LIKE ? OR LOWER(COALESCE(r.final_model, '')) LIKE ?)"
         )
         params.extend([like, like, like, like, like])
 
     where_sql = " AND ".join(where_parts)
+    from_sql = (
+        "FROM routing_log r "
+        "LEFT JOIN models_catalog mc ON mc.model_id = COALESCE(NULLIF(r.final_model, ''), r.resolved)"
+    )
+
     with db_connection() as conn:
-        rows = conn.execute(
-            f"""SELECT id,
-                       datetime(ts, 'unixepoch', 'localtime'),
-                       requested,
-                       resolved,
-                       reason,
-                       COALESCE(est_tokens, 0),
-                       COALESCE(has_tools, 0),
-                       COALESCE(decision_ms, 0),
-                       COALESCE(outcome, 'direct'),
-                       COALESCE(request_id, ''),
-                       COALESCE(failover_used, 0),
-                       COALESCE(NULLIF(final_model, ''), resolved)
-                FROM routing_log
+        cur = conn.cursor()
+        total_count, fo_cnt, err_cnt, avg_ms = cur.execute(
+            f"""SELECT COUNT(*),
+                       COALESCE(SUM(CASE WHEN r.failover_used = 1 OR r.outcome = 'failover' THEN 1 ELSE 0 END), 0),
+                       COALESCE(SUM(CASE WHEN r.outcome IN ('error', 'all_failed') THEN 1 ELSE 0 END), 0),
+                       COALESCE(AVG(r.decision_ms), 0)
+                {from_sql}
+                WHERE {where_sql}""",
+            tuple(params),
+        ).fetchone()
+
+        rows = cur.execute(
+            f"""SELECT r.id,
+                       datetime(r.ts, 'unixepoch', 'localtime'),
+                       r.requested,
+                       r.resolved,
+                       r.reason,
+                       COALESCE(r.est_tokens, 0),
+                       COALESCE(r.has_tools, 0),
+                       COALESCE(r.decision_ms, 0),
+                       COALESCE(r.outcome, 'direct'),
+                       COALESCE(r.request_id, ''),
+                       COALESCE(r.failover_used, 0),
+                       COALESCE(NULLIF(r.final_model, ''), r.resolved)
+                {from_sql}
                 WHERE {where_sql}
-                ORDER BY id DESC
-                LIMIT ?""",
-            tuple(params + [limit]),
+                ORDER BY r.id DESC
+                LIMIT ? OFFSET ?""",
+            tuple(params + [limit, offset]),
         ).fetchall()
 
+    items = [
+        {
+            "id": r[0],
+            "time": r[1],
+            "requested": r[2],
+            "resolved": r[3],
+            "reason": r[4],
+            "est_tokens": r[5],
+            "has_tools": bool(r[6]),
+            "decision_ms": round(r[7], 2),
+            "outcome": r[8],
+            "request_id": r[9],
+            "failover_used": bool(r[10]),
+            "final_model": r[11],
+        }
+        for r in rows
+    ]
+
     return {
-        "items": [
-            {
-                "id": r[0],
-                "time": r[1],
-                "requested": r[2],
-                "resolved": r[3],
-                "reason": r[4],
-                "est_tokens": r[5],
-                "has_tools": bool(r[6]),
-                "decision_ms": round(r[7], 2),
-                "outcome": r[8],
-                "request_id": r[9],
-                "failover_used": bool(r[10]),
-                "final_model": r[11],
-            }
-            for r in rows
-        ]
+        "items": items,
+        "total": total_count,
+        "page": page,
+        "limit": limit,
+        "pages": max(1, (total_count + limit - 1) // limit),
+        "summary": {
+            "total": total_count,
+            "failovers": fo_cnt,
+            "errors": err_cnt,
+            "avg_decision_ms": round(float(avg_ms or 0.0), 2),
+        },
     }
 
 

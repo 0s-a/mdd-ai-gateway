@@ -12,18 +12,18 @@ router = APIRouter(tags=["Pages"])
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
 
-def _render(request: Request, view: str):
+def _render(request: Request, view: str, initial_tab: str = ""):
     return templates.TemplateResponse(
         request=request,
         name="base.html",
-        context={"initial_view": view},
+        context={"initial_view": view, "initial_tab": initial_tab},
     )
 
 
 @router.get("/", response_class=HTMLResponse)
 @router.get("/dashboard", response_class=HTMLResponse)
 async def index(request: Request):
-    return _render(request, "channels")
+    return _render(request, "overview")
 
 
 @router.get("/overview", response_class=HTMLResponse)
@@ -31,9 +31,14 @@ async def overview_page(request: Request):
     return _render(request, "overview")
 
 
-@router.get("/channels", response_class=HTMLResponse)
-async def channels_page(request: Request):
-    return _render(request, "channels")
+@router.get("/activity", response_class=HTMLResponse)
+async def activity_page(request: Request):
+    return _render(request, "activity")
+
+
+@router.get("/providers", response_class=HTMLResponse)
+async def providers_page(request: Request):
+    return _render(request, "providers")
 
 
 @router.get("/models", response_class=HTMLResponse)
@@ -46,24 +51,14 @@ async def routing_page(request: Request):
     return _render(request, "routing")
 
 
-@router.get("/monitor", response_class=HTMLResponse)
-async def monitor_page(request: Request):
-    return _render(request, "monitor")
+@router.get("/analytics", response_class=HTMLResponse)
+async def analytics_page(request: Request):
+    return _render(request, "analytics")
 
 
-@router.get("/usage", response_class=HTMLResponse)
-async def usage_page(request: Request):
-    return _render(request, "usage")
-
-
-@router.get("/traffic", response_class=HTMLResponse)
-async def traffic_page(request: Request):
-    return _render(request, "traffic")
-
-
-@router.get("/tokens", response_class=HTMLResponse)
-async def tokens_page(request: Request):
-    return _render(request, "tokens")
+@router.get("/playground", response_class=HTMLResponse)
+async def playground_page(request: Request):
+    return _render(request, "playground")
 
 
 @router.get("/settings", response_class=HTMLResponse)
@@ -71,6 +66,27 @@ async def settings_page(request: Request):
     return _render(request, "settings")
 
 
-@router.get("/playground", response_class=HTMLResponse)
-async def playground_page(request: Request):
-    return _render(request, "playground")
+# Legacy aliases
+@router.get("/channels", response_class=HTMLResponse)
+async def channels_page(request: Request):
+    return _render(request, "providers")
+
+
+@router.get("/monitor", response_class=HTMLResponse)
+async def monitor_page(request: Request):
+    return _render(request, "overview")
+
+
+@router.get("/traffic", response_class=HTMLResponse)
+async def traffic_page(request: Request):
+    return _render(request, "activity")
+
+
+@router.get("/usage", response_class=HTMLResponse)
+async def usage_page(request: Request):
+    return _render(request, "analytics")
+
+
+@router.get("/tokens", response_class=HTMLResponse)
+async def tokens_page(request: Request):
+    return _render(request, "settings", initial_tab="keys")

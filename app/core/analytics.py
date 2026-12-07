@@ -161,6 +161,21 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
             """)
             today_model_usage = {r[0]: {"reqs": r[1], "tokens": r[2]} for r in cur.fetchall()}
 
+            model_active_channels: dict[str, int] = {}
+            model_blocked_channels: dict[str, int] = {}
+            for ch_m in matrix.get("channels", []):
+                if ch_m.get("status") != "Active":
+                    continue
+                for m_row in ch_m.get("models", []):
+                    if m_row.get("entitlement") != "verified":
+                        continue
+                    mid_k = m_row.get("model_id")
+                    if not mid_k:
+                        continue
+                    model_active_channels[mid_k] = model_active_channels.get(mid_k, 0) + 1
+                    if m_row.get("state", "OK") != "OK":
+                        model_blocked_channels[mid_k] = model_blocked_channels.get(mid_k, 0) + 1
+
             catalog_seen = set()
             catalog = []
             for idx_m, (m_id, pname, rmeta) in enumerate(all_active_models):
@@ -171,6 +186,8 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
                 usage = today_model_usage.get(m_id, {"reqs": 0, "tokens": 0})
                 ctx_val = rmeta["context_window"] or ssot_meta.get("context_window") or 0
                 out_val = rmeta["max_output_cap"] or rmeta["max_output_tokens"] or ssot_meta.get("max_output_tokens") or 0
+                health_obj = smart_router._health_registry.get(m_id)
+                ttft_val = round(float(health_obj.ttft_ema_ms), 1) if (health_obj and health_obj.ttft_ema_ms is not None) else None
                 lim_parts = []
                 if rmeta.get("rpm_limit"):
                     lim_parts.append(f"{rmeta['rpm_limit']} RPM")
@@ -195,11 +212,24 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
                     "provider_constraints": rmeta["provider_constraints"] or ssot_meta.get("provider_constraints", ""),
                     "context": f"{ctx_val:,}" if ctx_val else "-",
                     "output": f"{out_val:,}" if out_val else "-",
+                    "context_window": int(ctx_val or 0),
+                    "max_output": int(out_val or 0),
                     "speed_tps": 0,
                     "speed": "-",
-                    "live_ttft_ms": smart_router.get_model_ttft(m_id),
+                    "live_ttft_ms": ttft_val,
+                    "ttft_ms": ttft_val,
+                    "circuit_state": health_obj.state if health_obj else "CLOSED",
+                    "total_success": health_obj.total_success if health_obj else 0,
+                    "total_failures": health_obj.total_failures if health_obj else 0,
                     "daily_limit": rmeta.get("rpd_limit") or 0,
                     "minute_limit": f"{rmeta['rpm_limit']} RPM" if rmeta.get("rpm_limit") else "-",
+                    "rpm_limit": rmeta.get("rpm_limit"),
+                    "rpd_limit": rmeta.get("rpd_limit"),
+                    "tpm_limit": rmeta.get("tpm_limit"),
+                    "itpm_limit": rmeta.get("itpm_limit"),
+                    "otpm_limit": rmeta.get("otpm_limit"),
+                    "active_channels": model_active_channels.get(m_id, 0),
+                    "blocked_channels": model_blocked_channels.get(m_id, 0),
                     "limits": " | ".join(lim_parts) if lim_parts else "Shared / Unspecified",
                     "skills": _build_skills_list(rmeta["endpoint_kind"], rmeta["capabilities"]),
                     "description": rmeta["provider_constraints"] or rmeta["display_name"],
@@ -208,6 +238,10 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
                     "reqs_today": usage["reqs"],
                     "tokens_today": usage["tokens"],
                 })
+            catalog.sort(key=lambda c: (0 if c.get("endpoint_kind") == "chat" else 1, -(c.get("reqs_today") or 0), -(c.get("context_window") or 0), c.get("id") or ""))
+            for pos, item in enumerate(catalog, 1):
+                item["rank"] = pos
+                item["gateway_priority"] = pos
             telemetry["models_catalog"] = catalog
 
             # Today totals
@@ -375,6 +409,29 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
         if pname not in ordered_providers:
             ordered_providers[pname] = pval
     report["providers"] = ordered_providers
+
+    providers_meta = []
+    for pname, pval in ordered_providers.items():
+        chs = pval.get("channels") or []
+        first_ch = chs[0] if chs else {}
+        ctype = first_ch.get("type")
+        spec = providers.get_provider(ctype) if ctype is not None else None
+        providers_meta.append({
+            "slug": spec.slug if spec else pname.lower().replace(" ", "_"),
+            "display_name": pname,
+            "type_id": ctype,
+            "reset_timezone": first_ch.get("reset_timezone") or (spec.reset_timezone if spec else "UTC"),
+            "reset_countdown": pval.get("reset_countdown", "--:--"),
+            "quota_scope": first_ch.get("quota_scope") or (spec.quota_scope if spec else "per_model"),
+            "channels_count": pval.get("channels_count", 0),
+        })
+    report["providers_meta"] = providers_meta
+    report["window_meta"] = {
+        "local_tz": time.tzname[time.daylight] if time.daylight else time.tzname[0],
+        "quota_cycle": "provider_tz",
+        "traffic_window": "local_day",
+        "router_window": "rolling_24h",
+    }
 
     report["backend"] = {
         "status": "online" if telemetry["active_channels"] > 0 else "degraded",
@@ -635,6 +692,12 @@ def get_model_detail(model_id: str) -> dict:
     }
 
     try:
+        matrix = quota_tracker.get_quota_matrix()
+        mat_map = {}
+        for ch_m in matrix.get("channels", []):
+            for m in ch_m.get("models", []):
+                mat_map[(ch_m["id"], m["model_id"])] = m
+
         with db_connection() as conn:
             cur = conn.cursor()
             cur.execute(
@@ -648,6 +711,7 @@ def get_model_detail(model_id: str) -> dict:
                 (model_id,),
             )
             for ch_id, ch_name, ch_type, ch_status, ent, rpm, rpd, tpm, itpm, otpm, src, note in cur.fetchall():
+                qm = mat_map.get((ch_id, model_id), {})
                 detail["channels"].append({
                     "id": ch_id,
                     "name": ch_name,
@@ -661,6 +725,9 @@ def get_model_detail(model_id: str) -> dict:
                     "otpm_limit": otpm,
                     "limit_source": src,
                     "evidence_note": note,
+                    "runtime_state": qm.get("state", "OK"),
+                    "remaining_rpd": qm.get("remaining_rpd"),
+                    "used_rpm_60s": qm.get("used_rpm_60s", 0),
                 })
 
             r_today = cur.execute(
@@ -684,7 +751,9 @@ def get_model_detail(model_id: str) -> dict:
             rows = cur.execute("""
                 SELECT datetime(l.created_at, 'unixepoch', 'localtime'),
                        COALESCE(NULLIF(l.channel_name, ''), c.name, '--'),
-                       l.prompt_tokens, l.completion_tokens, l.use_time, l.is_stream
+                       l.prompt_tokens, l.completion_tokens, l.use_time, l.is_stream,
+                       COALESCE(l.request_id, ''), COALESCE(l.cache_hit, 0),
+                       COALESCE(l.usage_estimated, 0), l.ttft_ms
                 FROM logs l
                 LEFT JOIN channels c ON l.channel_id = c.id
                 WHERE l.model_name = ?
@@ -694,6 +763,8 @@ def get_model_detail(model_id: str) -> dict:
                 detail["recent_logs"].append({
                     "time": r[0], "channel": r[1], "prompt_tokens": r[2],
                     "completion_tokens": r[3], "latency_sec": round(r[4], 2), "is_stream": bool(r[5]),
+                    "request_id": r[6], "cache_hit": bool(r[7]), "usage_estimated": bool(r[8]),
+                    "ttft_ms": round(float(r[9]), 1) if r[9] is not None else None,
                 })
     except Exception as exc:
         detail["db_error"] = str(exc)

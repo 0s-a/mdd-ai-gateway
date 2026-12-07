@@ -114,8 +114,14 @@ async def api_logs(
     mode: str = "all",
     date: str | None = None,
     q: str = "",
+    sort: str = "id",
+    dir: str = "desc",
 ):
-    return JSONResponse(get_logs_paginated(page=page, limit=limit, provider=provider, mode=mode, date_str=date, q=q))
+    return JSONResponse(
+        get_logs_paginated(
+            page=page, limit=limit, provider=provider, mode=mode, date_str=date, q=q, sort_by=sort, sort_dir=dir
+        )
+    )
 
 
 @router.get("/errors")
@@ -123,15 +129,25 @@ async def api_errors(
     page: int = 1,
     limit: int = 30,
     code: str = "all",
+    provider: str = "all",
     date: str | None = None,
     q: str = "",
 ):
-    return JSONResponse(get_errors_paginated(page=page, limit=limit, code=code, date_str=date, q=q))
+    return JSONResponse(get_errors_paginated(page=page, limit=limit, code=code, provider=provider, date_str=date, q=q))
 
 
 @router.get("/routing-logs")
-async def api_routing_logs(limit: int = 50, outcome: str = "all", q: str = ""):
-    return JSONResponse(get_routing_logs(limit=limit, outcome=outcome, q=q))
+async def api_routing_logs(
+    page: int = 1,
+    limit: int = 30,
+    outcome: str = "all",
+    provider: str = "all",
+    date: str | None = None,
+    q: str = "",
+):
+    return JSONResponse(
+        get_routing_logs(page=page, limit=limit, outcome=outcome, provider=provider, date_str=date, q=q)
+    )
 
 
 @router.get("/monitor")
@@ -162,13 +178,18 @@ async def api_provider_detail(provider_name: str, request: Request):
 
 @router.post("/channels")
 async def api_create_channel(payload: ChannelCreateRequest):
-    init_db()
+    clean_name = payload.name.strip()
+    if not clean_name:
+        return JSONResponse(status_code=400, content={"error": "Channel name must not be empty"})
     clean_key = payload.key.strip()
+    if not clean_key and payload.type != 99:
+        return JSONResponse(status_code=400, content={"error": "API key must not be empty"})
+    init_db()
     fp = hashlib.sha256(clean_key.encode("utf-8")).hexdigest()[:8] if clean_key else ""
     prov = providers.get_provider(payload.type)
     q_scope = prov.quota_scope if prov else "per_model"
     r_tz = prov.reset_timezone if prov else "UTC"
-    owner_label = (payload.owner_label or "").strip() or _extract_owner_label(payload.name)
+    owner_label = (payload.owner_label or "").strip() or _extract_owner_label(clean_name)
     now = int(time.time())
 
     with db_connection() as conn:
@@ -179,7 +200,7 @@ async def api_create_channel(payload: ChannelCreateRequest):
                    status, priority, created_at
                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)""",
             (
-                payload.name.strip(),
+                clean_name,
                 payload.type,
                 clean_key,
                 fp,
@@ -360,6 +381,9 @@ async def api_list_tokens():
 
 @router.post("/tokens")
 async def api_create_token(payload: TokenCreateRequest):
+    clean_name = payload.name.strip()
+    if not clean_name:
+        return JSONResponse(status_code=400, content={"error": "Token name must not be empty"})
     init_db()
     new_key = "sk-mdd-" + secrets.token_urlsafe(24)
     now = int(time.time())
@@ -367,11 +391,11 @@ async def api_create_token(payload: TokenCreateRequest):
         cur = conn.execute(
             """INSERT INTO api_tokens (name, key, status, allowed_models, used_requests, used_tokens, created_at)
                VALUES (?, ?, 1, ?, 0, 0, ?)""",
-            (payload.name.strip(), new_key, payload.allowed_models.strip(), now),
+            (clean_name, new_key, payload.allowed_models.strip(), now),
         )
         new_id = cur.lastrowid
         conn.commit()
-    return JSONResponse({"id": new_id, "name": payload.name.strip(), "key": new_key})
+    return JSONResponse({"id": new_id, "name": clean_name, "key": new_key})
 
 
 @router.post("/tokens/{token_id}/toggle")

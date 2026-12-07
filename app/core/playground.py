@@ -6,13 +6,14 @@ import json
 
 import httpx
 
-from app.core import execution, key_rotator, smart_router
+from app.core import execution, key_rotator, logging_setup, smart_router
 
 _PLAYGROUND_ALIASES: dict[str, str] = {"auto": "mdd-auto"}
 
 
 async def test_model_chat(client: httpx.AsyncClient, model: str, user_message: str) -> dict:
     """Direct Playground test using smart_router, key_rotator quota gates, and unified execution."""
+    req_id = logging_setup.get_request_id() or ""
     messages = [{"role": "user", "content": user_message}]
     req_model = _PLAYGROUND_ALIASES.get(model, model)
     resolved_model = req_model
@@ -33,7 +34,14 @@ async def test_model_chat(client: httpx.AsyncClient, model: str, user_message: s
     if not channels:
         if row_id:
             smart_router.update_routing_outcome(row_id, "error")
-        return {"success": False, "latency_ms": 0, "error": f"No active channels for {resolved_model}"}
+        return {
+            "success": False,
+            "latency_ms": 0,
+            "error": f"No active channels for {resolved_model}",
+            "request_id": req_id,
+            "requested_model": req_model,
+            "resolved_model": resolved_model,
+        }
 
     ch = channels[0]
     payload = {
@@ -63,6 +71,11 @@ async def test_model_chat(client: httpx.AsyncClient, model: str, user_message: s
             "status_code": res.status_code,
             "latency_ms": elapsed_ms,
             "error": res.body.decode("utf-8", errors="ignore"),
+            "request_id": req_id,
+            "requested_model": req_model,
+            "resolved_model": resolved_model,
+            "channel_id": ch["id"],
+            "channel_name": ch["name"],
         }
 
     if row_id:
@@ -83,4 +96,9 @@ async def test_model_chat(client: httpx.AsyncClient, model: str, user_message: s
         "prompt_tokens": p_toks,
         "completion_tokens": c_toks,
         "total_tokens": usage.get("total_tokens", p_toks + c_toks),
+        "request_id": req_id,
+        "requested_model": req_model,
+        "resolved_model": resolved_model,
+        "channel_id": ch["id"],
+        "channel_name": ch["name"],
     }
