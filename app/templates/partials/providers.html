@@ -1,0 +1,381 @@
+<!-- ================= VIEW 3: PROVIDERS & QUOTAS ================= -->
+<div x-show="currentView === 'providers'" class="space-y-6" x-cloak>
+    <!-- Header + 2 Clean Tabs + Add Channel -->
+    <div class="flex flex-col xl:flex-row xl:items-center justify-between pb-4 border-b border-borderline gap-4">
+        <div class="flex flex-wrap items-center gap-4">
+            <div>
+                <div class="flex items-center gap-2.5">
+                    <h3 class="text-base font-semibold text-white" x-text="t('prov_title')"></h3>
+                    <span class="inline-flex items-center gap-1.5 text-xs font-mono text-zinc-300 bg-surface border border-borderline px-2.5 py-0.5 rounded-full">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                        <span x-text="`${data.telemetry?.active_channels || 0} / ${data.telemetry?.total_channels || 0}`"></span>
+                    </span>
+                </div>
+                <p class="text-xs text-zinc-400 mt-0.5" x-text="t('prov_sub')"></p>
+            </div>
+
+            <div class="flex items-center gap-1 bg-surface border border-borderline p-1 rounded-lg">
+                <button @click="setProvidersTab('channels')" :class="providersState.tab === 'channels' ? 'bg-semiblue text-white font-medium' : 'text-zinc-400 hover:text-white'" class="px-3 py-1.5 rounded-md text-xs transition-colors" x-text="t('prov_tab_channels')"></button>
+                <button @click="setProvidersTab('matrix')" :class="providersState.tab === 'matrix' ? 'bg-semiblue text-white font-medium' : 'text-zinc-400 hover:text-white'" class="px-3 py-1.5 rounded-md text-xs transition-colors" x-text="t('prov_tab_matrix')"></button>
+            </div>
+        </div>
+
+        <button @click="openChannelModal()" class="px-3.5 py-2 rounded-md bg-semiblue hover:bg-blue-600 text-xs font-medium text-white transition-colors shrink-0 self-start xl:self-auto" x-text="`+ ${t('prov_add_ch')}`"></button>
+    </div>
+
+    <!-- ================= TAB 1: CHANNELS & ACCOUNTS ================= -->
+    <div x-show="providersState.tab === 'channels'" class="space-y-5">
+        <!-- Dynamic Provider Filter Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            <!-- All Providers Card -->
+            <button @click="selectProviderFilter('all')"
+                    :class="providersState.selectedProvider === 'all' ? 'border-semiblue bg-semiblue/10' : 'border-borderline bg-surface hover:bg-elevated/60'"
+                    class="border rounded-lg p-4 text-start transition-colors flex flex-col justify-between gap-3">
+                <div class="flex items-center justify-between w-full">
+                    <span class="text-sm font-semibold text-white" x-text="t('prov_all_providers')"></span>
+                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-elevated border border-borderline text-zinc-400" x-text="t('win_provider_cycle')"></span>
+                </div>
+                <div class="font-mono space-y-1.5 w-full">
+                    <div class="flex items-baseline justify-between text-xs">
+                        <span class="text-zinc-400" x-text="t('prov_daily_rem')"></span>
+                        <span class="text-emerald-400 font-semibold" dir="ltr" x-text="`${formatNumber(data.totals?.total_remaining_today || 0)} / ${formatNumber(data.totals?.total_capacity_rpd || 0)}`"></span>
+                    </div>
+                    <div class="w-full bg-borderline h-1.5 rounded-full overflow-hidden">
+                        <div class="bg-emerald-400 h-full rounded-full" :style="`width: ${calcPercent(data.totals?.total_remaining_today || 0, data.totals?.total_capacity_rpd || 1)}%`"></div>
+                    </div>
+                </div>
+            </button>
+
+            <!-- Per-Provider Cards -->
+            <template x-for="prov in providerEntries()" :key="prov.name">
+                <button @click="selectProviderFilter(prov.name)"
+                        :class="providersState.selectedProvider === prov.name ? 'border-semiblue bg-semiblue/10' : 'border-borderline bg-surface hover:bg-elevated/60'"
+                        class="border rounded-lg p-4 text-start transition-colors flex flex-col justify-between gap-2.5">
+                    <div class="flex items-center justify-between gap-2 w-full">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="w-2 h-2 rounded-full shrink-0" :class="(prov.channels || []).some(c => c.status === 'Active' && (c.runtime_state !== 'OK' || (c.blocked_models || 0) > 0)) ? 'bg-amber-400' : 'bg-emerald-400'"></span>
+                            <span class="text-sm font-semibold text-white truncate" x-text="prov.name"></span>
+                        </div>
+                        <span class="text-[11px] font-mono text-zinc-400 shrink-0" x-text="formatAccountsLabel(prov.channels_count || 0)"></span>
+                    </div>
+                    <div class="font-mono text-xs space-y-1.5 w-full">
+                        <div class="flex items-center justify-between">
+                            <span class="text-zinc-400" x-text="t('prov_daily_rem')"></span>
+                            <span class="text-emerald-400 font-medium tabular-nums" dir="ltr" x-text="`${formatNumber(prov.remaining_today || 0)} / ${formatNumber(prov.total_rpd_limit || 0)}`"></span>
+                        </div>
+                        <div class="w-full bg-borderline h-1 rounded-full overflow-hidden">
+                            <div class="bg-semiblue h-full rounded-full" :style="`width: ${calcPercent(prov.remaining_today || 0, prov.total_rpd_limit || 1)}%`"></div>
+                        </div>
+                        <div class="flex items-center justify-between text-[11px] text-zinc-400 pt-0.5">
+                            <span dir="ltr" x-text="`RPM ${formatNumber(prov.remaining_minute ?? prov.total_rpm_limit ?? 0)}/${formatNumber(prov.total_rpm_limit || 0)}`"></span>
+                            <span x-text="`${t('prov_next_reset')}: ${prov.reset_countdown || '--:--'}`"></span>
+                        </div>
+                        <template x-if="prov.name.includes('Groq')">
+                            <div class="flex items-center justify-between text-[11px] text-amber-300">
+                                <span x-text="t('prov_groq_tpm')"></span>
+                                <span dir="ltr" x-text="`${formatNumber(data.telemetry?.groq_tpm_remaining ?? 0)} / ${formatNumber(data.telemetry?.groq_tpm_limit || 0)}`"></span>
+                            </div>
+                        </template>
+                    </div>
+                </button>
+            </template>
+        </div>
+
+        <!-- Compact Toolbar -->
+        <div class="bg-surface border border-borderline rounded-lg p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+            <div class="flex flex-wrap items-center gap-2.5 flex-1">
+                <input type="text" x-model="providersState.search" :placeholder="t('prov_search_ph')" class="flex-1 min-w-[200px] max-w-sm bg-canvas border border-borderline rounded-md px-3 py-1.5 text-xs font-sans text-white placeholder-zinc-500 focus:outline-none focus:border-semiblue">
+                <select x-model="providersState.statusFilter" class="bg-canvas border border-borderline rounded-md px-3 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
+                    <option value="all" x-text="t('all')"></option>
+                    <option value="active" x-text="t('active')"></option>
+                    <option value="isolated" x-text="t('isolated')"></option>
+                    <option value="disabled" x-text="t('disabled')"></option>
+                </select>
+            </div>
+            <button @click="testVisibleChannels()" class="px-3 py-1.5 rounded-md border border-borderline bg-elevated hover:bg-borderline text-zinc-200 transition-colors" x-text="t('test_visible')"></button>
+        </div>
+
+        <!-- Clean Unified Channels Table -->
+        <div class="bg-surface border border-borderline rounded-lg overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-start whitespace-nowrap">
+                    <thead>
+                        <tr class="bg-elevated border-b border-borderline text-zinc-300 font-semibold select-none">
+                            <th @click="sortChannels('id')" class="py-3 px-4 text-start cursor-pointer hover:text-white">
+                                <span x-text="t('prov_col_id')"></span>
+                                <span x-show="providersState.sortCol === 'id'" x-text="providersState.sortDir === 'asc' ? ' ▲' : ' ▼'"></span>
+                            </th>
+                            <th class="py-3 px-4 text-start" x-text="t('prov_col_name')"></th>
+                            <th class="py-3 px-4 text-start" x-text="t('provider')"></th>
+                            <th class="py-3 px-4 text-center" x-text="t('prov_col_tier')"></th>
+                            <th @click="sortChannels('remaining_rpd')" class="py-3 px-4 text-end cursor-pointer hover:text-white">
+                                <span x-text="t('prov_col_rpd')"></span>
+                                <span x-show="providersState.sortCol === 'remaining_rpd'" x-text="providersState.sortDir === 'asc' ? ' ▲' : ' ▼'"></span>
+                            </th>
+                            <th @click="sortChannels('remaining_minute')" class="py-3 px-4 text-end cursor-pointer hover:text-white">
+                                <span x-text="t('prov_col_rpm')"></span>
+                                <span x-show="providersState.sortCol === 'remaining_minute'" x-text="providersState.sortDir === 'asc' ? ' ▲' : ' ▼'"></span>
+                            </th>
+                            <th @click="sortChannels('used_today')" class="py-3 px-4 text-end cursor-pointer hover:text-white">
+                                <span x-text="t('prov_col_used')"></span>
+                                <span x-show="providersState.sortCol === 'used_today'" x-text="providersState.sortDir === 'asc' ? ' ▲' : ' ▼'"></span>
+                            </th>
+                            <th class="py-3 px-4 text-center" x-text="t('status')"></th>
+                            <th class="py-3 px-4 text-center" x-text="t('actions')"></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-borderline/70 font-mono">
+                        <template x-for="ch in visibleChannels()" :key="ch.id">
+                            <tr class="hover:bg-elevated/50 transition-colors">
+                                <td class="py-3 px-4 text-zinc-400 tabular-nums" x-text="`#${ch.id}`"></td>
+                                <td class="py-3 px-4 font-sans">
+                                    <button @click="openChannelDrawer(ch)" class="text-white hover:text-[#54A9FF] font-medium text-start block transition-colors" x-text="ch.name"></button>
+                                    <span x-show="ch.account_group" class="text-[11px] font-mono text-zinc-500" x-text="ch.account_group"></span>
+                                </td>
+                                <td class="py-3 px-4 font-sans text-zinc-300" x-text="ch.provider"></td>
+                                <td class="py-3 px-4 text-center">
+                                    <span class="px-2 py-0.5 rounded bg-elevated border border-borderline text-[10px] uppercase text-zinc-300" x-text="ch.tier || 'free'"></span>
+                                </td>
+                                <td class="py-3 px-4 text-end tabular-nums" dir="ltr">
+                                    <span class="text-emerald-400 font-medium" x-text="formatNumber(ch.remaining_rpd || 0)"></span>
+                                    <span class="text-zinc-600">/</span>
+                                    <span class="text-zinc-400" x-text="formatNumber(ch.limit_rpd || 0)"></span>
+                                    <span class="text-[10px] text-zinc-500 ms-1" x-text="`(${calcPercent(ch.remaining_rpd || 0, ch.limit_rpd || 1)}%)`"></span>
+                                </td>
+                                <td class="py-3 px-4 text-end tabular-nums" dir="ltr">
+                                    <span class="text-blue-400 font-medium" x-text="formatNumber(ch.remaining_minute ?? ch.limit_rpm ?? 0)"></span>
+                                    <span class="text-zinc-600">/</span>
+                                    <span class="text-zinc-400" x-text="formatNumber(ch.limit_rpm || 0)"></span>
+                                </td>
+                                <td class="py-3 px-4 text-end tabular-nums" :class="(ch.used_today || 0) > 0 ? 'text-zinc-200 font-medium' : 'text-zinc-500'" x-text="`${formatNumber(ch.used_today || 0)} ${t('req_unit')}`"></td>
+                                <td class="py-3 px-4 text-center font-sans">
+                                    <div class="inline-flex flex-col items-center gap-1">
+                                        <button @click="toggleChannelStatus(ch.id)" class="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded hover:bg-elevated transition-colors" :class="ch.status === 'Active' ? 'text-emerald-300' : 'text-red-400'">
+                                            <span class="w-1.5 h-1.5 rounded-full" :class="ch.status === 'Active' ? 'bg-emerald-400' : 'bg-red-400'"></span>
+                                            <span x-text="ch.status === 'Active' ? t('active') : t('disabled')"></span>
+                                        </button>
+                                        <span x-show="ch.runtime_state && ch.runtime_state !== 'OK'" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-red-500/15 text-red-300 border border-red-500/25" x-text="ch.runtime_state"></span>
+                                        <span x-show="(ch.blocked_models || 0) > 0" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/25" x-text="`${ch.blocked_models} ${t('prov_col_isolated')}`"></span>
+                                    </div>
+                                </td>
+                                <td class="py-3 px-4 text-center font-sans">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <button @click="openChannelDrawer(ch)" class="px-2 py-1 rounded bg-elevated hover:bg-borderline text-zinc-200 transition-colors" x-text="t('inspect')"></button>
+                                        <button @click="testChannel(ch.id)" class="px-2 py-1 rounded bg-elevated hover:bg-borderline font-mono text-[11px] transition-colors"
+                                                :class="providersState.channelTests[ch.id]?.result ? (providersState.channelTests[ch.id].result.success ? 'text-emerald-400' : 'text-red-400') : 'text-zinc-200'"
+                                                x-text="providersState.channelTests[ch.id]?.testing ? '...' : (providersState.channelTests[ch.id]?.result ? (providersState.channelTests[ch.id].result.success ? `OK ${providersState.channelTests[ch.id].result.latency_ms}ms` : `ERR ${providersState.channelTests[ch.id].result.status_code || ''}`) : t('test'))"></button>
+                                        <button @click="openChannelModal(ch)" class="px-2 py-1 rounded bg-elevated hover:bg-borderline text-[#54A9FF] transition-colors" x-text="t('edit')"></button>
+                                        <button @click="confirmDeleteChannel(ch)" class="px-2 py-1 rounded bg-elevated hover:bg-red-500/20 text-red-400 transition-colors" x-text="t('delete')"></button>
+                                    </div>
+                                </td>
+                            </tr>
+                        </template>
+                        <tr x-show="visibleChannels().length === 0">
+                            <td colspan="9" class="py-10 text-center text-xs text-zinc-500 font-sans" x-text="t('prov_no_channels')"></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= TAB 2: QUOTA & ISOLATION MATRIX ================= -->
+    <div x-show="providersState.tab === 'matrix'" class="bg-surface border border-borderline rounded-lg overflow-hidden">
+        <div class="px-5 py-4 border-b border-borderline flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+                <h4 class="text-sm font-semibold text-white" x-text="t('mat_title')"></h4>
+                <p class="text-xs text-zinc-400 font-mono mt-0.5" x-text="`${Math.round((quotaMatrix?.safety_ratio ?? 0.8) * 100)}% · ${t('mat_sub')}`"></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+                <select x-model="providersState.matrixProvider" class="bg-canvas border border-borderline rounded-md px-2.5 py-1.5 text-zinc-200 focus:outline-none focus:border-semiblue">
+                    <option value="all" x-text="t('prov_all_providers')"></option>
+                    <template x-for="pm in (data.providers_meta || [])" :key="pm.display_name">
+                        <option :value="pm.display_name" x-text="pm.display_name"></option>
+                    </template>
+                </select>
+                <select x-model="providersState.matrixChannel" class="bg-canvas border border-borderline rounded-md px-2.5 py-1.5 text-zinc-200 focus:outline-none focus:border-semiblue">
+                    <option value="all" x-text="t('mat_all_channels')"></option>
+                    <template x-for="mc in (quotaMatrix?.channels || [])" :key="mc.id">
+                        <option :value="String(mc.id)" x-text="`#${mc.id} ${mc.name}`"></option>
+                    </template>
+                </select>
+                <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-borderline bg-canvas text-zinc-300 cursor-pointer font-sans">
+                    <input type="checkbox" x-model="providersState.matrixOnlyBlocked" class="rounded border-borderline bg-canvas text-semiblue">
+                    <span x-text="t('mat_only_blocked')"></span>
+                </label>
+                <button @click="syncQuotasNow()" class="px-3 py-1.5 rounded border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 transition-colors" x-text="t('mat_sync_now')"></button>
+                <button @click="resetQuotaStates(null, null, false)" class="px-3 py-1.5 rounded border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 transition-colors" x-text="t('mat_reset_cooldowns')"></button>
+            </div>
+        </div>
+        <div class="overflow-x-auto max-h-[540px]">
+            <table class="w-full text-xs text-start whitespace-nowrap">
+                <thead class="sticky top-0 bg-elevated z-10">
+                    <tr class="text-zinc-300 border-b border-borderline font-sans font-semibold">
+                        <th class="py-2.5 px-4 text-start" x-text="t('mat_col_channel')"></th>
+                        <th class="py-2.5 px-4 text-start" x-text="t('mat_col_model')"></th>
+                        <th class="py-2.5 px-4 text-center" x-text="t('mat_col_state')"></th>
+                        <th class="py-2.5 px-4 text-end" x-text="t('mat_col_rpd')"></th>
+                        <th class="py-2.5 px-4 text-end" x-text="t('mat_col_rpm')"></th>
+                        <th class="py-2.5 px-4 text-end" x-text="t('mat_col_caps')"></th>
+                        <th class="py-2.5 px-4 text-start" x-text="t('mat_col_source')"></th>
+                        <th class="py-2.5 px-4 text-center" x-text="t('actions')"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-borderline/60 font-mono">
+                    <template x-for="row in filteredQuotaMatrixRows()" :key="`${row.channel_id}:${row.model_id}`">
+                        <tr class="hover:bg-elevated/40 transition-colors">
+                            <td class="py-2.5 px-4 text-zinc-300" x-text="`#${row.channel_id} ${row.channel_name}`"></td>
+                            <td class="py-2.5 px-4">
+                                <button @click="openModelDrawer(row.model_id)" class="text-white hover:text-[#54A9FF] transition-colors" x-text="row.model_id"></button>
+                            </td>
+                            <td class="py-2.5 px-4 text-center">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-semibold"
+                                      :class="row.state === 'OK' ? 'bg-emerald-500/15 text-emerald-300' : (row.state === 'COOLDOWN_MINUTE' ? 'bg-amber-500/15 text-amber-300' : 'bg-red-500/15 text-red-300')"
+                                      x-text="row.state"></span>
+                            </td>
+                            <td class="py-2.5 px-4 text-end tabular-nums" dir="ltr">
+                                <span class="text-emerald-400" x-text="row.remaining_rpd !== null && row.remaining_rpd !== undefined ? formatNumber(row.remaining_rpd) : '—'"></span>
+                                <span class="text-zinc-600">/</span>
+                                <span class="text-zinc-400" x-text="row.rpd_limit !== null && row.rpd_limit !== undefined ? formatNumber(row.rpd_limit) : '∞'"></span>
+                            </td>
+                            <td class="py-2.5 px-4 text-end tabular-nums text-blue-400" dir="ltr" x-text="row.rpm_limit ? `${row.used_rpm_60s || 0}/${row.rpm_limit}` : '—'"></td>
+                            <td class="py-2.5 px-4 text-end tabular-nums text-zinc-300" x-text="[row.itpm_limit ? `ITPM:${formatNumber(row.itpm_limit)}` : '', row.tpm_limit ? `TPM:${formatNumber(row.tpm_limit)}` : '', row.max_output_cap ? `Cap:${formatNumber(row.max_output_cap)}` : ''].filter(Boolean).join(' · ') || '—'"></td>
+                            <td class="py-2.5 px-4 text-zinc-400" x-text="row.limit_source || '—'"></td>
+                            <td class="py-2.5 px-4 text-center">
+                                <button x-show="row.state !== 'OK' && row.state !== 'QUOTA_ZERO'" @click="resetQuotaStates(row.channel_id, row.model_id, true)" class="px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[11px] font-sans" x-text="t('mat_unblock')"></button>
+                                <span x-show="row.state === 'OK' || row.state === 'QUOTA_ZERO'" class="text-zinc-600">—</span>
+                            </td>
+                        </tr>
+                    </template>
+                    <tr x-show="filteredQuotaMatrixRows().length === 0">
+                        <td colspan="8" class="py-8 text-center text-xs text-zinc-500 font-sans" x-text="t('mat_no_rows')"></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ================= CHANNEL INSPECTOR SLIDE-OVER DRAWER ================= -->
+    <div x-show="providersState.channelDrawer" class="fixed inset-0 z-40 overflow-hidden" x-cloak>
+        <div class="absolute inset-0 bg-black/60" @click="providersState.channelDrawer = null"></div>
+        <div class="absolute inset-y-0 ltr:right-0 rtl:left-0 max-w-full flex ltr:pl-10 rtl:pr-10">
+            <div class="w-screen max-w-xl bg-canvas ltr:border-l rtl:border-r border-borderline flex flex-col shadow-2xl">
+                <div class="h-16 px-6 border-b border-borderline bg-surface flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="text-sm font-semibold text-white truncate" x-text="providersState.channelDrawer?.name || t('ch_drawer_title')"></div>
+                        <div class="text-xs font-mono text-zinc-400" x-text="`#${providersState.channelDrawer?.id || ''} · ${providersState.channelDrawer?.provider || ''} · ${providersState.channelDrawer?.tier || 'free'}`"></div>
+                    </div>
+                    <button @click="providersState.channelDrawer = null" class="text-zinc-400 hover:text-white p-1">✕</button>
+                </div>
+
+                <div class="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
+                    <!-- Quick KPIs -->
+                    <div class="grid grid-cols-2 gap-3 font-mono">
+                        <div class="bg-surface border border-borderline rounded-lg p-3.5">
+                            <div class="text-zinc-400 font-sans mb-1" x-text="t('prov_daily_rem')"></div>
+                            <div class="text-emerald-400 font-semibold text-sm" dir="ltr" x-text="`${formatNumber(providersState.channelDrawer?.remaining_rpd || 0)} / ${formatNumber(providersState.channelDrawer?.limit_rpd || 0)}`"></div>
+                        </div>
+                        <div class="bg-surface border border-borderline rounded-lg p-3.5">
+                            <div class="text-zinc-400 font-sans mb-1" x-text="t('prov_min_rem')"></div>
+                            <div class="text-blue-400 font-semibold text-sm" dir="ltr" x-text="`${formatNumber(providersState.channelDrawer?.remaining_minute ?? providersState.channelDrawer?.limit_rpm ?? 0)} / ${formatNumber(providersState.channelDrawer?.limit_rpm || 0)}`"></div>
+                        </div>
+                    </div>
+
+                    <!-- Scoped Models Table for This Channel Only -->
+                    <div class="bg-surface border border-borderline rounded-lg overflow-hidden">
+                        <div class="px-4 py-3 border-b border-borderline flex items-center justify-between">
+                            <span class="font-semibold text-white" x-text="t('ch_drawer_models')"></span>
+                            <span class="font-mono text-zinc-400" x-text="channelInspectorModels().length"></span>
+                        </div>
+                        <div class="divide-y divide-borderline/60 max-h-[380px] overflow-y-auto font-mono">
+                            <template x-for="m in channelInspectorModels()" :key="m.model_id">
+                                <div class="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-elevated/40">
+                                    <div class="min-w-0">
+                                        <button @click="providersState.channelDrawer = null; openModelDrawer(m.model_id)" class="text-zinc-100 hover:text-[#54A9FF] truncate block text-start" x-text="m.model_id"></button>
+                                        <div class="text-[11px] text-zinc-500" dir="ltr" x-text="`RPD ${m.remaining_rpd ?? '—'}/${m.rpd_limit ?? '∞'} · RPM ${m.used_rpm_60s || 0}/${m.rpm_limit || '—'}`"></div>
+                                    </div>
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <span class="px-2 py-0.5 rounded text-[10px]" :class="m.state === 'OK' ? 'bg-emerald-500/15 text-emerald-300' : (m.state === 'COOLDOWN_MINUTE' ? 'bg-amber-500/15 text-amber-300' : 'bg-red-500/15 text-red-300')" x-text="m.state"></span>
+                                        <button x-show="m.state !== 'OK' && m.state !== 'QUOTA_ZERO'" @click="resetQuotaStates(providersState.channelDrawer.id, m.model_id, true)" class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-sans" x-text="t('mat_unblock')"></button>
+                                    </div>
+                                </div>
+                            </template>
+                            <div x-show="channelInspectorModels().length === 0" class="py-8 text-center text-zinc-500 font-sans" x-text="t('ch_drawer_no_models')"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Drawer Footer Actions -->
+                <div class="px-6 py-4 border-t border-borderline bg-surface flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-2">
+                        <button @click="testChannel(providersState.channelDrawer.id)" class="px-3 py-1.5 rounded bg-elevated hover:bg-borderline text-zinc-200" x-text="t('test')"></button>
+                        <button @click="toggleChannelStatus(providersState.channelDrawer.id)" class="px-3 py-1.5 rounded bg-elevated hover:bg-borderline text-zinc-200" x-text="providersState.channelDrawer?.status === 'Active' ? t('ch_toggle_disable') : t('ch_toggle_enable')"></button>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button @click="const c = providersState.channelDrawer; providersState.channelDrawer = null; openChannelModal(c)" class="px-3 py-1.5 rounded bg-semiblue hover:bg-blue-600 text-white" x-text="t('edit')"></button>
+                        <button @click="confirmDeleteChannel(providersState.channelDrawer)" class="px-3 py-1.5 rounded bg-red-600/20 hover:bg-red-600/30 text-red-300" x-text="t('delete')"></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= ADD / EDIT CHANNEL MODAL ================= -->
+    <div x-show="providersState.showChannelModal" class="fixed inset-0 z-50 flex items-center justify-center p-4" x-cloak>
+        <div class="absolute inset-0 bg-black/70" @click="providersState.showChannelModal = false"></div>
+        <div class="relative bg-surface border border-borderline rounded-xl max-w-2xl w-full p-6 space-y-5 shadow-2xl z-10">
+            <div class="flex items-center justify-between border-b border-borderline pb-3">
+                <h4 class="text-sm font-semibold text-white" x-text="providersState.channelForm.id ? t('prov_edit_ch') : t('prov_add_ch')"></h4>
+                <button @click="providersState.showChannelModal = false" class="text-zinc-400 hover:text-white">✕</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                <div>
+                    <label class="block text-zinc-400 mb-1" x-text="t('prov_field_name')"></label>
+                    <input type="text" x-model="providersState.channelForm.name" placeholder="[Gemini #10] account@example.com" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 text-white focus:outline-none focus:border-semiblue">
+                </div>
+                <div>
+                    <label class="block text-zinc-400 mb-1" x-text="t('prov_field_type')"></label>
+                    <select x-model.number="providersState.channelForm.type" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 text-white focus:outline-none focus:border-semiblue">
+                        <option value="24">Google Gemini (24)</option>
+                        <option value="1">Groq Cloud (1)</option>
+                        <option value="20">OpenRouter (20)</option>
+                        <option value="25">Cerebras Inference (25)</option>
+                        <option value="26">NVIDIA NIM (26)</option>
+                        <option value="27">Mistral AI (27)</option>
+                        <option value="99" x-text="`${t('prov_custom_type')} / Ollama (99)`"></option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-zinc-400 mb-1" x-text="t('prov_field_key')"></label>
+                    <input type="password" x-model="providersState.channelForm.key" :placeholder="providersState.channelForm.id ? t('prov_field_key_keep') : 'AIza... / gsk_... / sk-or-...'" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
+                </div>
+                <div>
+                    <label class="block text-zinc-400 mb-1" x-text="t('prov_field_base_url')"></label>
+                    <input type="text" x-model="providersState.channelForm.base_url" placeholder="https://api.example.com/v1" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-zinc-400 mb-1" x-text="t('prov_field_tier')"></label>
+                        <select x-model="providersState.channelForm.tier" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 text-white focus:outline-none focus:border-semiblue">
+                            <option value="free">free</option>
+                            <option value="paid">paid</option>
+                            <option value="trial">trial</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-zinc-400 mb-1" x-text="t('prov_field_group')"></label>
+                        <input type="text" x-model="providersState.channelForm.account_group" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-zinc-400 mb-1" x-text="t('prov_field_models')"></label>
+                    <input type="text" x-model="providersState.channelForm.models" placeholder="gemini-3.5-flash-lite,gemini-4-hydrogen" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 font-mono text-white focus:outline-none focus:border-semiblue">
+                </div>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-borderline">
+                <button @click="providersState.showChannelModal = false" class="px-4 py-2 rounded-md bg-elevated hover:bg-borderline text-xs text-zinc-300" x-text="t('cancel')"></button>
+                <button @click="saveChannel()" class="px-4 py-2 rounded-md bg-semiblue hover:bg-blue-600 text-xs font-medium text-white" x-text="t('save')"></button>
+            </div>
+        </div>
+    </div>
+</div>

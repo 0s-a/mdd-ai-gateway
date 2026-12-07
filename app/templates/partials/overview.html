@@ -1,114 +1,180 @@
 <!-- ================= VIEW 1: OVERVIEW ================= -->
 <div x-show="currentView === 'overview'" class="space-y-6" x-cloak>
+    <!-- Alert Banner -->
+    <template x-if="hasAlertBanner()">
+        <div class="bg-amber-500/10 border border-amber-500/30 rounded-lg p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                </div>
+                <div>
+                    <div class="text-sm font-semibold text-amber-200" x-text="t('ov_alert_title')"></div>
+                    <div class="text-xs text-amber-300/80 mt-0.5 flex flex-wrap gap-3">
+                        <span x-show="alertCounts().openCircuits > 0" x-text="formatCircuitsAlert(alertCounts().openCircuits)"></span>
+                        <span x-show="alertCounts().isolatedChannels > 0" x-text="formatIsolatedAlert(alertCounts().isolatedChannels)"></span>
+                    </div>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button @click="switchView('routing')" class="px-3 py-1.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-xs font-medium transition-colors" x-text="t('ov_open_routing')"></button>
+                <button @click="switchView('providers', { tab: 'matrix' })" class="px-3 py-1.5 rounded bg-surface hover:bg-elevated border border-borderline text-zinc-200 text-xs font-medium transition-colors" x-text="t('nav_providers')"></button>
+            </div>
+        </div>
+    </template>
+
+    <!-- 4 KPI Cards with explicit Time-Window Badges -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-surface border border-borderline rounded-lg p-5">
+        <!-- 1. Capacity -->
+        <div class="bg-surface border border-borderline rounded-lg p-5 relative overflow-hidden">
+            <div class="absolute top-3 ltr:right-3 rtl:left-3 px-2 py-0.5 rounded bg-elevated border border-borderline text-[10px] font-mono text-zinc-400" x-text="t('win_provider_cycle')"></div>
             <div class="text-xs font-medium text-zinc-400 mb-2" x-text="t('ov_capacity')"></div>
-            <div class="text-2xl font-semibold font-mono text-white" x-text="formatNumber(data.totals?.total_capacity_rpd || 0)">0</div>
+            <div class="text-2xl font-semibold font-mono text-white" x-text="formatNumber(data.totals?.total_capacity_rpd || 0)"></div>
             <div class="mt-2.5 text-xs text-zinc-400 flex items-center gap-2 font-mono">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                 <span x-text="`${data.telemetry?.active_channels || 0} ${t('ov_active_ch')} ${data.telemetry?.total_channels || 0}`"></span>
             </div>
         </div>
 
-        <div class="bg-surface border border-borderline rounded-lg p-5">
+        <!-- 2. Remaining -->
+        <div class="bg-surface border border-borderline rounded-lg p-5 relative overflow-hidden">
+            <div class="absolute top-3 ltr:right-3 rtl:left-3 px-2 py-0.5 rounded bg-elevated border border-borderline text-[10px] font-mono text-zinc-400" x-text="t('win_provider_cycle')"></div>
             <div class="text-xs font-medium text-zinc-400 mb-2" x-text="t('ov_remaining')"></div>
-            <div class="text-2xl font-semibold font-mono text-emerald-400" x-text="formatNumber(data.totals?.total_remaining_today || 0)">0</div>
-            <div class="mt-2.5 text-xs text-zinc-400 font-mono" x-text="`${t('ov_avail_pct')}: ${calcPercent(data.totals?.total_remaining_today, data.totals?.total_capacity_rpd)}%`"></div>
-        </div>
-
-        <div class="bg-surface border border-borderline rounded-lg p-5">
-            <div class="flex items-center justify-between mb-2">
-                <span class="text-xs font-medium text-zinc-400" x-text="t('ov_tokens_saved')"></span>
-                <span class="text-xs font-mono font-medium text-emerald-400" x-text="`~$${data.telemetry?.saved_usd_today || 0}`"></span>
-            </div>
-            <div class="text-2xl font-semibold font-mono text-white" x-text="formatNumber(data.telemetry?.total_tokens_today || 0)">0</div>
-            <div class="mt-2.5 text-xs text-zinc-400 flex justify-between font-mono">
-                <span><span x-text="t('ov_input')"></span>: <strong class="text-zinc-200 font-medium" x-text="formatNumber(data.telemetry?.prompt_tokens_today || 0)"></strong></span>
-                <span><span x-text="t('ov_output')"></span>: <strong class="text-zinc-200 font-medium" x-text="formatNumber(data.telemetry?.completion_tokens_today || 0)"></strong></span>
+            <div class="text-2xl font-semibold font-mono text-white" x-text="formatNumber(data.totals?.total_remaining_today || 0)"></div>
+            <div class="mt-2.5 flex items-center gap-2">
+                <div class="flex-1 bg-borderline h-1.5 rounded-full overflow-hidden">
+                    <div class="bg-semiblue h-full rounded-full" :style="`width: ${calcPercent(data.totals?.total_remaining_today || 0, data.totals?.total_capacity_rpd || 1)}%`"></div>
+                </div>
+                <span class="text-xs font-mono text-zinc-400" x-text="`${calcPercent(data.totals?.total_remaining_today || 0, data.totals?.total_capacity_rpd || 1)}%`"></span>
             </div>
         </div>
 
-        <div class="bg-surface border border-borderline rounded-lg p-5">
-            <div class="flex items-center justify-between mb-2">
-                <span class="text-xs font-medium text-zinc-400" x-text="t('ov_ops_success')"></span>
-                <span class="text-xs font-mono font-medium text-blue-400" x-text="`${data.telemetry?.success_rate || 100}%`"></span>
+        <!-- 3. Tokens Saved -->
+        <div class="bg-surface border border-borderline rounded-lg p-5 relative overflow-hidden">
+            <div class="absolute top-3 ltr:right-3 rtl:left-3 px-2 py-0.5 rounded bg-elevated border border-borderline text-[10px] font-mono text-zinc-400" x-text="t('win_local_day')"></div>
+            <div class="text-xs font-medium text-zinc-400 mb-2" x-text="t('ov_tokens_saved')"></div>
+            <div class="text-2xl font-semibold font-mono text-white" x-text="formatNumber(data.telemetry?.total_tokens_today || 0)"></div>
+            <div class="mt-2.5 text-xs text-zinc-400 font-mono flex items-center gap-2">
+                <span class="text-emerald-400 font-semibold" x-text="`~$${Number(data.telemetry?.saved_usd_today || 0).toFixed(4)}`"></span>
+                <span>•</span>
+                <span x-text="`${formatNumber(data.telemetry?.prompt_tokens_today || 0)} / ${formatNumber(data.telemetry?.completion_tokens_today || 0)}`"></span>
             </div>
-            <div class="text-2xl font-semibold font-mono text-white" x-text="formatNumber(data.telemetry?.req_count_today || 0)">0</div>
-            <div class="mt-2.5 text-xs text-zinc-400 flex items-center justify-between font-mono">
-                <span x-text="`${t('ov_avg_latency')}:`"></span>
-                <span class="text-zinc-200 font-medium" x-text="`${data.telemetry?.avg_latency_sec || 0}s`">0s</span>
+        </div>
+
+        <!-- 4. Ops Success -->
+        <div class="bg-surface border border-borderline rounded-lg p-5 relative overflow-hidden">
+            <div class="absolute top-3 ltr:right-3 rtl:left-3 px-2 py-0.5 rounded bg-elevated border border-borderline text-[10px] font-mono text-zinc-400" x-text="t('win_local_day')"></div>
+            <div class="text-xs font-medium text-zinc-400 mb-2" x-text="t('ov_ops_success')"></div>
+            <div class="text-2xl font-semibold font-mono text-white" x-text="formatNumber(data.telemetry?.req_count_today || 0)"></div>
+            <div class="mt-2.5 text-xs text-zinc-400 font-mono flex items-center gap-2">
+                <span class="text-emerald-400" x-text="`${data.telemetry?.success_rate ?? 100}%`"></span>
+                <span>•</span>
+                <span x-text="formatLatency(data.telemetry?.avg_latency_sec || 0)"></span>
             </div>
         </div>
     </div>
 
+    <!-- Providers Capacity Strip -->
+    <div class="bg-surface border border-borderline rounded-lg p-6 space-y-4">
+        <div class="flex items-center justify-between">
+            <div>
+                <h3 class="text-sm font-semibold text-white" x-text="t('ov_providers_cap')"></h3>
+                <p class="text-xs text-zinc-400 mt-0.5" x-text="t('ov_sub')"></p>
+            </div>
+            <span class="px-2.5 py-1 rounded bg-elevated border border-borderline text-xs font-mono text-zinc-400" x-text="t('win_provider_cycle')"></span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <template x-for="prov in providerEntries()" :key="prov.name">
+                <div @click="switchView('providers', { provider: prov.name })" class="bg-elevated/50 hover:bg-elevated border border-borderline rounded-lg p-4 cursor-pointer transition-colors space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full" :class="(prov.channels || []).some(c => c.status === 'Active' && (c.runtime_state !== 'OK' || (c.blocked_models || 0) > 0)) ? 'bg-amber-400' : 'bg-emerald-400'"></span>
+                            <span class="text-sm font-semibold text-white" x-text="prov.name"></span>
+                        </div>
+                        <span class="text-xs font-mono text-zinc-400" x-text="prov.reset_countdown || '--:--'"></span>
+                    </div>
+                    <div class="space-y-1.5 font-mono text-xs">
+                        <div class="flex items-center justify-between text-zinc-400">
+                            <span x-text="formatAccountsLabel(prov.channels_count || 0)"></span>
+                            <span class="text-zinc-200" x-text="`${formatNumber(prov.remaining_today || 0)} / ${formatNumber(prov.total_rpd_limit || 0)}`"></span>
+                        </div>
+                        <div class="w-full bg-borderline h-1 rounded-full overflow-hidden">
+                            <div class="bg-semiblue h-full rounded-full" :style="`width: ${calcPercent(prov.remaining_today || 0, prov.total_rpd_limit || 1)}%`"></div>
+                        </div>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </div>
+
+    <!-- Grid lg:grid-cols-12 -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div class="lg:col-span-8 bg-surface border border-borderline rounded-lg p-6">
-            <div class="flex items-center justify-between mb-4 pb-3 border-b border-borderline">
+        <!-- Left 8 cols: Hourly Traffic Flow -->
+        <div class="lg:col-span-8 bg-surface border border-borderline rounded-lg p-6 space-y-4">
+            <div class="flex items-center justify-between">
                 <div>
                     <h3 class="text-sm font-semibold text-white" x-text="t('ov_hourly_title')"></h3>
                     <p class="text-xs text-zinc-400 mt-0.5" x-text="t('ov_hourly_sub')"></p>
                 </div>
-                <span class="text-xs font-mono text-zinc-400" x-text="`${t('ov_active_hours')}: ${data.telemetry?.hourly_chart?.length || 0}`"></span>
+                <span class="px-2.5 py-1 rounded bg-elevated border border-borderline text-xs font-mono text-zinc-400" x-text="t('win_local_day')"></span>
             </div>
 
-            <div class="h-44 flex items-end gap-2.5 pt-6 overflow-x-auto border-b border-borderline/60 pb-2">
-                <template x-for="bar in data.telemetry?.hourly_chart" :key="bar.hour">
-                    <div class="flex-1 min-w-[28px] max-w-[42px] flex flex-col items-center gap-1.5 group">
-                        <div class="text-[10px] font-mono text-zinc-300 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap" x-text="`${bar.requests}`"></div>
-                        <div class="w-full bg-elevated rounded-t-sm group-hover:bg-semiblue transition-colors" :style="`height: ${calcBarHeight(bar.requests)}px`"></div>
-                        <span class="text-[11px] font-mono text-zinc-500" x-text="bar.hour"></span>
+            <div class="h-36 flex items-end gap-1.5 pt-4 pb-2 px-2 border-b border-borderline overflow-x-auto">
+                <template x-for="bar in (data.telemetry?.hourly_chart || [])" :key="bar.hour">
+                    <div class="flex-1 flex flex-col items-center gap-1 group relative min-w-[24px]">
+                        <span class="text-[10px] font-mono text-zinc-300 opacity-0 group-hover:opacity-100 transition-opacity" x-text="bar.requests"></span>
+                        <div class="w-full bg-semiblue/50 group-hover:bg-semiblue rounded-t transition-all" :style="`height: ${calcBarHeight(bar.requests)}px`"></div>
+                        <span class="text-[10px] font-mono text-zinc-500" x-text="bar.hour"></span>
                     </div>
                 </template>
-                <template x-if="!data.telemetry?.hourly_chart?.length">
-                    <div class="w-full h-full flex items-center justify-center text-xs text-zinc-500" x-text="t('ov_no_hourly')"></div>
-                </template>
+                <div x-show="!(data.telemetry?.hourly_chart || []).length" class="w-full h-full flex items-center justify-center text-xs text-zinc-500" x-text="t('ov_no_hourly')"></div>
             </div>
         </div>
 
-        <div class="lg:col-span-4 bg-surface border border-borderline rounded-lg p-6 flex flex-col justify-between">
-            <div>
-                <div class="mb-4 pb-3 border-b border-borderline">
+        <!-- Right 4 cols: Top Active Models Today -->
+        <div class="lg:col-span-4 bg-surface border border-borderline rounded-lg p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <div>
                     <h3 class="text-sm font-semibold text-white" x-text="t('ov_top_models')"></h3>
                     <p class="text-xs text-zinc-400 mt-0.5" x-text="t('ov_top_models_sub')"></p>
                 </div>
-
-                <div class="space-y-3.5">
-                    <template x-for="item in data.telemetry?.models_distribution" :key="item.model">
-                        <div class="space-y-1.5">
-                            <div class="flex items-center justify-between text-xs font-mono">
-                                <span class="text-zinc-200 truncate max-w-[170px]" x-text="item.model"></span>
-                                <span class="text-zinc-400 font-medium" x-text="`${formatNumber(item.count)} ${t('ov_req_unit')}`"></span>
-                            </div>
-                            <div class="w-full bg-elevated rounded-sm h-1.5 overflow-hidden">
-                                <div class="bg-blue-500 h-1.5" :style="`width: ${calcPercent(item.count, data.telemetry?.req_count_today)}%`"></div>
-                            </div>
-                        </div>
-                    </template>
-                </div>
+                <span class="px-2.5 py-1 rounded bg-elevated border border-borderline text-xs font-mono text-zinc-400" x-text="t('win_local_day')"></span>
             </div>
 
-            <div class="pt-4 border-t border-borderline text-xs text-zinc-400 flex justify-between font-mono">
-                <span x-text="`${t('ov_routing_sys')}:`"></span>
-                <button @click="switchView('routing')" class="text-[#54A9FF] hover:underline font-medium">mdd-auto + Round-Robin →</button>
+            <div class="space-y-3">
+                <template x-for="item in (data.telemetry?.models_distribution || [])" :key="item.model">
+                    <div @click="openModelDrawer(item.model)" class="bg-elevated/40 hover:bg-elevated border border-borderline rounded-lg p-3 cursor-pointer transition-colors flex items-center justify-between">
+                        <span class="text-xs font-mono text-zinc-200 truncate max-w-[200px]" x-text="item.model"></span>
+                        <span class="text-xs font-mono font-semibold text-semiblue" x-text="`${formatNumber(item.count)} ${t('req_unit')}`"></span>
+                    </div>
+                </template>
             </div>
         </div>
     </div>
 
-    <!-- Compact Smart Router Shortcut Card -->
-    <div class="bg-surface border border-borderline rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div class="flex items-center gap-4">
-            <div class="w-9 h-9 rounded-md bg-semiblue/15 border border-semiblue/30 flex items-center justify-center text-[#54A9FF] shrink-0">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path></svg>
+    <!-- Bottom Smart Router Summary Card -->
+    <div class="bg-surface border border-borderline rounded-lg p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div>
+            <div class="flex items-center gap-2">
+                <h3 class="text-sm font-semibold text-white" x-text="t('rt_title')"></h3>
+                <span class="px-2.5 py-0.5 rounded bg-elevated border border-borderline text-[10px] font-mono text-zinc-400" x-text="t('win_rolling_24h')"></span>
+            </div>
+            <p class="text-xs text-zinc-400 mt-0.5" x-text="t('ov_sub')"></p>
+        </div>
+        <div class="flex items-center gap-6 font-mono text-xs">
+            <div>
+                <span class="text-zinc-500 block" x-text="t('rt_decisions')"></span>
+                <span class="text-white font-bold text-sm" x-text="formatNumber(data.smart_router?.total_decisions_24h || 0)"></span>
             </div>
             <div>
-                <div class="text-sm font-semibold text-white" x-text="t('sr_title')"></div>
-                <div class="text-xs text-zinc-400 font-mono mt-0.5 flex flex-wrap gap-x-4 gap-y-1">
-                    <span><span x-text="t('sr_decisions')"></span>: <strong class="text-zinc-200 tabular-nums" x-text="formatNumber(data.smart_router?.total_decisions_24h || 0)">0</strong></span>
-                    <span><span x-text="t('sr_failovers')"></span>: <strong class="text-amber-400 tabular-nums" x-text="formatNumber(data.smart_router?.failover_count_24h || 0)">0</strong></span>
-                    <span><span x-text="t('sr_circuits')"></span>: <strong :class="(data.smart_router?.open_circuits || 0) > 0 ? 'text-red-400' : 'text-emerald-400'" class="tabular-nums" x-text="formatNumber(data.smart_router?.open_circuits || 0)">0</strong></span>
-                </div>
+                <span class="text-zinc-500 block" x-text="t('rt_failovers')"></span>
+                <span class="text-amber-400 font-bold text-sm" x-text="formatNumber(data.smart_router?.failover_count_24h || 0)"></span>
             </div>
+            <div>
+                <span class="text-zinc-500 block" x-text="t('rt_circuits')"></span>
+                <span :class="(data.smart_router?.open_circuits || 0) > 0 ? 'text-red-400' : 'text-emerald-400'" class="font-bold text-sm" x-text="formatNumber(data.smart_router?.open_circuits || 0)"></span>
+            </div>
+            <button @click="switchView('routing')" class="px-4 py-2 rounded-lg bg-semiblue hover:bg-blue-600 text-white font-medium transition-colors" x-text="t('ov_open_routing')"></button>
         </div>
-        <button @click="switchView('routing')" class="px-4 py-2 rounded-md bg-semiblue hover:bg-blue-600 text-white text-xs font-medium transition-colors shrink-0" x-text="t('sr_open_console')"></button>
     </div>
 </div>

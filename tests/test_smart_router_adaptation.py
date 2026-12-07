@@ -148,7 +148,8 @@ class TestSmartRouterAndPerModelAdaptation(unittest.IsolatedAsyncioTestCase):
 
                 r_ch = await client.get("/channels")
                 self.assertEqual(r_ch.status_code, 200)
-                self.assertIn(b"Quota &amp; Runtime Isolation Matrix", r_ch.content)
+                self.assertIn(b"controlPlane('providers'", r_ch.content)
+                self.assertIn(b"filteredQuotaMatrixRows()", r_ch.content)
         finally:
             await app.state.http_client.aclose()
 

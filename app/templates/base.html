@@ -14,130 +14,120 @@
             darkMode: 'class',
             theme: {
                 extend: {
+                    colors: {
+                        canvas: '#12141A',
+                        surface: '#1A1D24',
+                        elevated: '#222630',
+                        borderline: '#2B2F3B',
+                        semiblue: '#2563EB',
+                    },
                     fontFamily: {
-                        sans: ['Inter', 'Readex Pro', 'sans-serif'],
+                        sans: ['Readex Pro', 'Inter', 'sans-serif'],
                         mono: ['JetBrains Mono', 'monospace'],
                     },
-                    colors: {
-                        canvas: '#16161A',
-                        surface: '#1F2026',
-                        elevated: '#282A33',
-                        borderline: '#2E303B',
-                        semiblue: '#0077FA',
-                    }
                 }
             }
         }
     </script>
     <style>
-        body {
-            font-family: 'Inter', 'Readex Pro', sans-serif;
-            background-color: #16161A;
-            color: #F9F9F9;
-            font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-            line-height: 1.6;
-        }
-        .font-mono {
-            font-family: 'JetBrains Mono', monospace;
-            font-variant-numeric: tabular-nums;
-        }
         [x-cloak] { display: none !important; }
+        body { font-family: 'Readex Pro', 'Inter', sans-serif; }
         ::-webkit-scrollbar { width: 6px; height: 6px; }
-        ::-webkit-scrollbar-track { background: #16161A; }
-        ::-webkit-scrollbar-thumb { background: #2E303B; border-radius: 3px; }
+        ::-webkit-scrollbar-track { background: #12141A; }
+        ::-webkit-scrollbar-thumb { background: #2B2F3B; border-radius: 3px; }
         ::-webkit-scrollbar-thumb:hover { background: #3E4150; }
     </style>
 </head>
-<body class="bg-canvas text-zinc-100 min-h-screen flex antialiased selection:bg-blue-500/30 selection:text-white" x-data="controlPlane('{{ initial_view }}')" x-init="init()">
+<body class="bg-canvas text-zinc-100 min-h-screen flex antialiased selection:bg-blue-500/30 selection:text-white" x-data="controlPlane('{{ initial_view }}', '{{ initial_tab|default('') }}')" x-init="init()" @keydown.escape.window="closeAllOverlays()">
 
-    <!-- Sidebar -->
-    <aside class="w-64 rtl:border-l ltr:border-r border-borderline bg-canvas flex flex-col justify-between shrink-0 h-screen sticky top-0 z-40 select-none">
+    <!-- Responsive Sidebar -->
+    <aside class="fixed inset-y-0 ltr:left-0 rtl:right-0 lg:sticky lg:top-0 w-64 bg-canvas border-borderline ltr:border-r rtl:border-l flex flex-col justify-between h-screen z-40 transform transition-transform lg:translate-x-0" :class="mobileMenuOpen ? 'translate-x-0' : (lang === 'ar' ? 'translate-x-full lg:translate-x-0' : '-translate-x-full lg:translate-x-0')">
         <div>
-            <!-- Brand -->
-            <div class="h-14 flex items-center px-5 border-b border-borderline gap-3">
-                <div class="w-7 h-7 rounded-md bg-semiblue text-white flex items-center justify-center font-bold text-xs font-mono shrink-0">
-                    M
+            <!-- Brand header -->
+            <div class="h-14 flex items-center justify-between px-5 border-b border-borderline">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-7 h-7 rounded-md bg-semiblue text-white flex items-center justify-center font-bold text-xs font-mono shrink-0">
+                        M
+                    </div>
+                    <div class="min-w-0">
+                        <div class="font-semibold text-[14px] tracking-tight text-white truncate leading-tight" x-text="t('brand')"></div>
+                        <div class="text-[11px] text-zinc-500 truncate leading-tight" x-text="t('subtitle')"></div>
+                    </div>
                 </div>
-                <div class="min-w-0">
-                    <div class="font-semibold text-[14px] tracking-tight text-white truncate leading-tight" x-text="t('brand')"></div>
-                    <div class="text-[11px] text-zinc-500 truncate leading-tight" x-text="t('subtitle')"></div>
-                </div>
+                <button @click="mobileMenuOpen = false" class="lg:hidden text-zinc-400 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
             </div>
 
-            <!-- Navigation Links -->
-            <nav class="p-3 space-y-1 text-[13.5px]">
-                <button @click="switchView('overview')" :class="currentView === 'overview' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-md border transition-colors">
-                    <svg class="w-4 h-4 shrink-0" :class="currentView === 'overview' ? 'text-[#54A9FF]' : 'text-zinc-500'" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
-                    <span x-text="t('nav_overview')"></span>
-                </button>
+            <!-- Nav grouped in 3 clean labeled sections -->
+            <nav class="p-3 space-y-4 text-[13.5px]">
+                <div class="space-y-1">
+                    <div class="px-3 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-1" x-text="t('grp_ops')"></div>
+                    <button @click="switchView('overview')" :class="currentView === 'overview' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2 rounded-md border transition-colors">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+                        <span x-text="t('nav_overview')"></span>
+                    </button>
+                    <button @click="switchView('activity')" :class="currentView === 'activity' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2 rounded-md border transition-colors">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                        <span x-text="t('nav_activity')"></span>
+                    </button>
+                </div>
 
-                <button @click="switchView('channels')" :class="currentView === 'channels' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-md border transition-colors">
-                    <svg class="w-4 h-4 shrink-0" :class="currentView === 'channels' ? 'text-[#54A9FF]' : 'text-zinc-500'" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
-                    <span x-text="t('nav_channels')"></span>
-                </button>
+                <div class="space-y-1">
+                    <div class="px-3 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-1" x-text="t('grp_infra')"></div>
+                    <button @click="switchView('providers')" :class="currentView === 'providers' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2 rounded-md border transition-colors">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"/></svg>
+                        <span x-text="t('nav_providers')"></span>
+                    </button>
+                    <button @click="switchView('models')" :class="currentView === 'models' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2 rounded-md border transition-colors">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                        <span x-text="t('nav_models')"></span>
+                    </button>
+                    <button @click="switchView('routing')" :class="currentView === 'routing' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2 rounded-md border transition-colors">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                        <span x-text="t('nav_routing')"></span>
+                    </button>
+                </div>
 
-                <button @click="switchView('models')" :class="currentView === 'models' || currentView === 'model_detail' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-md border transition-colors">
-                    <svg class="w-4 h-4 shrink-0" :class="currentView === 'models' || currentView === 'model_detail' ? 'text-[#54A9FF]' : 'text-zinc-500'" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"></path></svg>
-                    <span x-text="t('nav_models')"></span>
-                </button>
-
-                <button @click="switchView('routing')" :class="currentView === 'routing' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-md border transition-colors">
-                    <svg class="w-4 h-4 shrink-0" :class="currentView === 'routing' ? 'text-[#54A9FF]' : 'text-zinc-500'" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path></svg>
-                    <span x-text="t('nav_routing')"></span>
-                </button>
-
-                <button @click="switchView('monitor')" :class="currentView === 'monitor' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-md border transition-colors">
-                    <svg class="w-4 h-4 shrink-0" :class="currentView === 'monitor' ? 'text-[#54A9FF]' : 'text-zinc-500'" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
-                    <span x-text="t('nav_monitor')"></span>
-                </button>
-
-                <button @click="switchView('usage')" :class="currentView === 'usage' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-md border transition-colors">
-                    <svg class="w-4 h-4 shrink-0" :class="currentView === 'usage' ? 'text-[#54A9FF]' : 'text-zinc-500'" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
-                    <span x-text="t('nav_usage')"></span>
-                </button>
-
-                <button @click="switchView('traffic')" :class="currentView === 'traffic' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-md border transition-colors">
-                    <svg class="w-4 h-4 shrink-0" :class="currentView === 'traffic' ? 'text-[#54A9FF]' : 'text-zinc-500'" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                    <span x-text="t('nav_traffic')"></span>
-                </button>
-
-                <button @click="switchView('playground')" :class="currentView === 'playground' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-md border transition-colors">
-                    <svg class="w-4 h-4 shrink-0" :class="currentView === 'playground' ? 'text-[#54A9FF]' : 'text-zinc-500'" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                    <span x-text="t('nav_playground')"></span>
-                </button>
-
-                <button @click="switchView('tokens')" :class="currentView === 'tokens' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-md border transition-colors">
-                    <svg class="w-4 h-4 shrink-0" :class="currentView === 'tokens' ? 'text-[#54A9FF]' : 'text-zinc-500'" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
-                    <span x-text="t('nav_tokens')"></span>
-                </button>
-
-                <button @click="switchView('settings')" :class="currentView === 'settings' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-md border transition-colors">
-                    <svg class="w-4 h-4 shrink-0" :class="currentView === 'settings' ? 'text-[#54A9FF]' : 'text-zinc-500'" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                    <span x-text="t('nav_settings')"></span>
-                </button>
+                <div class="space-y-1">
+                    <div class="px-3 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-1" x-text="t('grp_manage')"></div>
+                    <button @click="switchView('analytics')" :class="currentView === 'analytics' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2 rounded-md border transition-colors">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                        <span x-text="t('nav_analytics')"></span>
+                    </button>
+                    <button @click="switchView('playground')" :class="currentView === 'playground' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2 rounded-md border transition-colors">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
+                        <span x-text="t('nav_playground')"></span>
+                    </button>
+                    <button @click="switchView('settings')" :class="currentView === 'settings' ? 'bg-semiblue/15 text-[#54A9FF] font-medium border-semiblue/25' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface border-transparent'" class="w-full flex items-center gap-3 px-3 py-2 rounded-md border transition-colors">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        <span x-text="t('nav_settings')"></span>
+                    </button>
+                </div>
             </nav>
         </div>
 
         <!-- Sidebar Footer -->
-        <div class="p-4 border-t border-borderline text-xs space-y-2.5">
-            <div class="space-y-1.5 pb-2.5 border-b border-borderline/60 font-mono text-[11px]">
-                <div class="flex items-center justify-between text-zinc-400">
-                    <span class="inline-flex items-center gap-1.5">
-                        <span class="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
-                        <span>Gemini 11:00</span>
-                    </span>
-                    <span class="text-zinc-200 tabular-nums" x-text="data.resets?.google?.time_remaining || '--:--'"></span>
-                </div>
-                <div class="flex items-center justify-between text-zinc-400">
-                    <span class="inline-flex items-center gap-1.5">
-                        <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
-                        <span>Groq 03:00</span>
-                    </span>
-                    <span class="text-zinc-200 tabular-nums" x-text="data.resets?.utc_providers?.time_remaining || '--:--'"></span>
+        <div class="p-4 border-t border-borderline space-y-3 text-xs font-mono">
+            <div>
+                <div class="text-[11px] font-semibold text-zinc-400 mb-1.5 uppercase tracking-wider" x-text="t('resets_title')"></div>
+                <div class="space-y-2 max-h-36 overflow-y-auto">
+                    <template x-for="pm in (data.providers_meta || [])" :key="pm.display_name">
+                        <div class="text-zinc-400">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center gap-1.5 min-w-0">
+                                    <span class="w-1.5 h-1.5 rounded-full shrink-0 bg-emerald-400"></span>
+                                    <span class="truncate text-zinc-300" x-text="pm.display_name"></span>
+                                </span>
+                                <span class="text-zinc-200 tabular-nums shrink-0" x-text="pm.reset_countdown || '--:--'"></span>
+                            </div>
+                            <div class="text-[10px] text-zinc-500 ps-3 truncate" :title="pm.reset_timezone || 'UTC'" x-text="pm.reset_timezone || 'UTC'"></div>
+                        </div>
+                    </template>
                 </div>
             </div>
 
-            <div class="flex items-center justify-between">
+            <div class="pt-2 border-t border-borderline/60 flex items-center justify-between">
                 <span class="text-zinc-400" x-text="t('engine_status')"></span>
                 <span class="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium" :class="backendOnline ? 'text-emerald-400' : 'text-red-400'">
                     <span class="w-1.5 h-1.5 rounded-full" :class="backendOnline ? 'bg-emerald-400' : 'bg-red-400'"></span>
@@ -151,57 +141,191 @@
         </div>
     </aside>
 
-    <!-- Main Workspace -->
-    <div class="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
+    <!-- Mobile backdrop -->
+    <div x-show="mobileMenuOpen" @click="mobileMenuOpen = false" class="fixed inset-0 bg-black/60 z-30 lg:hidden" x-cloak></div>
 
-        <!-- Top Header (Clean & Focused) -->
-        <header class="h-14 border-b border-[#3D4150] px-6 lg:px-8 flex items-center justify-between bg-[#1B1C22]/95 backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.35)] sticky top-0 z-30 shrink-0">
-            <div class="flex items-center gap-3 min-w-0">
-                <span class="w-1 h-5 rounded-full bg-semiblue shrink-0"></span>
-                <h2 class="text-[15px] font-bold text-white tracking-tight truncate" x-text="getViewTitle()"></h2>
+    <!-- Content Area -->
+    <div class="flex-1 flex flex-col min-w-0">
+        <!-- Top Header -->
+        <header class="h-14 bg-canvas border-b border-borderline px-5 lg:px-8 flex items-center justify-between sticky top-0 z-30">
+            <div class="flex items-center gap-4">
+                <button @click="mobileMenuOpen = !mobileMenuOpen" class="lg:hidden text-zinc-400 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                </button>
+                <h1 class="text-base font-semibold text-white tracking-tight" x-text="getViewTitle()"></h1>
             </div>
 
-            <div class="flex items-center gap-2 shrink-0">
-                <!-- API Endpoint Copy Pill -->
-                <button @click="copyEndpoint()" :title="t('copy_endpoint')" class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-[#383B48] bg-elevated hover:bg-[#313440] text-xs font-mono transition-colors">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                    <span class="text-zinc-200">/v1</span>
-                    <span class="text-[11px]" :class="copiedEndpoint ? 'text-emerald-400' : 'text-zinc-400'" x-text="copiedEndpoint ? t('copied') : 'Copy'"></span>
+            <div class="flex items-center gap-3">
+                <!-- Endpoint Copy Pill -->
+                <button @click="copyEndpoint()" class="hidden sm:inline-flex items-center gap-2 bg-surface hover:bg-elevated border border-borderline px-3 py-1.5 rounded-md text-xs font-mono text-zinc-300 transition-colors">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                    <span>/v1</span>
+                    <svg class="w-3.5 h-3.5 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
                 </button>
 
-                <!-- Language Switcher (EN / AR) -->
-                <button @click="toggleLang()" class="px-3 py-1.5 rounded-md border border-[#383B48] bg-elevated hover:bg-[#313440] text-zinc-100 text-xs font-mono font-semibold transition-colors" x-text="lang === 'ar' ? 'EN' : 'عربي'"></button>
+                <!-- Language Switcher -->
+                <button @click="toggleLang()" class="bg-surface hover:bg-elevated border border-borderline px-3 py-1.5 rounded-md text-xs font-mono font-medium text-zinc-200 transition-colors" x-text="lang === 'ar' ? 'EN' : 'عربي'"></button>
 
-                <!-- Refresh -->
-                <button @click="fetchMetrics()" class="p-1.5 rounded-md border border-[#383B48] bg-elevated hover:bg-[#313440] text-zinc-200 transition-colors" :title="t('refresh')">
-                    <svg class="w-4 h-4" :class="loading ? 'animate-spin text-semiblue' : ''" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                <!-- Refresh Button -->
+                <button @click="loadViewData(currentView); if (!['overview','providers','routing'].includes(currentView)) fetchMetrics()" class="bg-surface hover:bg-elevated border border-borderline p-1.5 rounded-md text-zinc-300 transition-colors" :title="t('refresh')">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                 </button>
             </div>
         </header>
 
         <!-- Main Container -->
-        <main class="flex-1 p-6 lg:p-8 max-w-[1520px] w-full mx-auto">
+        <main class="flex-1 p-5 lg:p-8 max-w-[1520px] w-full mx-auto">
             {% include "partials/overview.html" %}
-            {% include "partials/channels.html" %}
+            {% include "partials/activity.html" %}
+            {% include "partials/providers.html" %}
             {% include "partials/models.html" %}
             {% include "partials/routing.html" %}
-            {% include "partials/monitor.html" %}
-            {% include "partials/usage.html" %}
-            {% include "partials/traffic.html" %}
+            {% include "partials/analytics.html" %}
             {% include "partials/playground.html" %}
-            {% include "partials/tokens.html" %}
             {% include "partials/settings.html" %}
-            {% include "partials/model_detail.html" %}
-            {% include "partials/provider_detail.html" %}
         </main>
     </div>
 
-    <!-- Global Toast Notification -->
+    <!-- Global Visual Trace Slide-over Drawer -->
+    <div x-show="traceDrawer.open" class="fixed inset-0 z-50 overflow-hidden" x-cloak>
+        <div class="absolute inset-0 bg-black/60 transition-opacity" @click="traceDrawer.open = false"></div>
+        <div class="absolute inset-y-0 ltr:right-0 rtl:left-0 max-w-full flex ltr:pl-10 rtl:pr-10">
+            <div class="w-screen max-w-xl bg-canvas ltr:border-l rtl:border-r border-borderline flex flex-col shadow-2xl">
+                <!-- Header -->
+                <div class="h-16 px-6 border-b border-borderline flex items-center justify-between bg-surface">
+                    <div class="flex items-center gap-3">
+                        <span class="w-2.5 h-2.5 rounded-full bg-semiblue"></span>
+                        <h2 class="text-sm font-semibold text-white" x-text="t('trace_title')"></h2>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button @click="copyTraceJson()" class="bg-elevated hover:bg-borderline border border-borderline px-3 py-1 rounded text-xs font-mono text-zinc-200 transition-colors" x-text="t('copy_json')"></button>
+                        <button @click="traceDrawer.open = false" class="text-zinc-400 hover:text-white p-1">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Body -->
+                <div class="flex-1 overflow-y-auto p-6 space-y-6 text-xs font-mono">
+                    <!-- Request ID Banner -->
+                    <div class="bg-surface border border-borderline rounded-lg p-4 flex items-center justify-between">
+                        <div>
+                            <div class="text-[10px] text-zinc-500 uppercase tracking-wider mb-1" x-text="t('trace_request_id')"></div>
+                            <div class="text-zinc-200 font-bold select-all" x-text="traceDrawer.requestId || '--'"></div>
+                        </div>
+                        <button x-show="traceDrawer.requestId" @click="copyText(traceDrawer.requestId)" class="text-semiblue hover:underline" x-text="t('copy')"></button>
+                    </div>
+
+                    <!-- Loading / Error states -->
+                    <div x-show="traceDrawer.loading" class="text-center py-12 text-zinc-400" x-text="t('loading')"></div>
+                    <div x-show="!traceDrawer.loading && traceDrawer.error" class="bg-red-500/10 border border-red-500/30 text-red-300 p-4 rounded-lg" x-text="traceDrawer.error"></div>
+
+                    <!-- Fallback Legacy Note -->
+                    <div x-show="!traceDrawer.loading && !traceDrawer.requestId && traceDrawer.fallback" class="bg-amber-500/10 border border-amber-500/30 text-amber-200 p-3 rounded-lg text-[11px]" x-text="t('trace_legacy_note')"></div>
+
+                    <!-- Timeline Steps -->
+                    <template x-if="!traceDrawer.loading && traceDrawer.data">
+                        <div class="space-y-6">
+                            <!-- 1. Routing Decisions -->
+                            <div class="space-y-3" x-show="(traceDrawer.data.routing || []).length > 0">
+                                <div class="text-zinc-400 font-semibold uppercase tracking-wider text-[11px]" x-text="t('trace_step_routing')"></div>
+                                <template x-for="(r, idx) in (traceDrawer.data.routing || [])" :key="r.id || idx">
+                                    <div class="bg-surface border border-borderline rounded-lg p-3 space-y-2">
+                                        <div class="flex items-center justify-between gap-2 text-zinc-300">
+                                            <span class="text-zinc-400" x-text="r.requested"></span>
+                                            <span class="text-white font-bold" x-text="r.final_model && r.final_model !== r.resolved ? `${r.resolved} -> ${r.final_model}` : r.resolved"></span>
+                                        </div>
+                                        <div class="flex items-center justify-between text-[11px] text-zinc-400">
+                                            <span x-text="r.reason"></span>
+                                            <span class="tabular-nums" x-text="`${r.decision_ms || 0}ms · ${r.outcome || ''}`"></span>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <!-- 2. Upstream Errors -->
+                            <div class="space-y-3" x-show="(traceDrawer.data.errors || []).length > 0">
+                                <div class="text-red-400 font-semibold uppercase tracking-wider text-[11px]" x-text="t('trace_step_errors')"></div>
+                                <template x-for="(err, idx) in (traceDrawer.data.errors || [])" :key="err.id || idx">
+                                    <div class="bg-red-500/10 border border-red-500/30 rounded-lg p-3 space-y-1.5 text-red-200">
+                                        <div class="flex items-center justify-between">
+                                            <span class="font-bold" x-text="`${err.model} (${err.channel || '--'})`"></span>
+                                            <span class="px-2 py-0.5 rounded bg-red-500/20 text-red-300 font-bold" x-text="err.status_code"></span>
+                                        </div>
+                                        <div class="text-zinc-300 break-words" x-text="err.message"></div>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <!-- 3. Final Response -->
+                            <div class="space-y-3" x-show="(traceDrawer.data.requests || []).length > 0">
+                                <div class="text-emerald-400 font-semibold uppercase tracking-wider text-[11px]" x-text="t('trace_step_response')"></div>
+                                <template x-for="(reqItem, idx) in (traceDrawer.data.requests || [])" :key="reqItem.id || idx">
+                                    <div class="bg-surface border border-borderline rounded-lg p-4 space-y-3">
+                                        <div class="grid grid-cols-2 gap-4">
+                                            <div>
+                                                <div class="text-zinc-500 text-[10px]" x-text="t('act_col_model')"></div>
+                                                <div class="text-white font-medium" x-text="reqItem.model || '--'"></div>
+                                            </div>
+                                            <div>
+                                                <div class="text-zinc-500 text-[10px]" x-text="t('act_col_channel')"></div>
+                                                <div class="text-zinc-200" x-text="reqItem.channel || '--'"></div>
+                                            </div>
+                                            <div>
+                                                <div class="text-zinc-500 text-[10px]" x-text="t('in_tokens')"></div>
+                                                <div class="text-zinc-200" x-text="`${reqItem.usage_estimated ? '~' : ''}${formatNumber(reqItem.prompt_tokens || 0)}`"></div>
+                                            </div>
+                                            <div>
+                                                <div class="text-zinc-500 text-[10px]" x-text="t('out_tokens')"></div>
+                                                <div class="text-zinc-200" x-text="`${reqItem.usage_estimated ? '~' : ''}${formatNumber(reqItem.completion_tokens || 0)}`"></div>
+                                            </div>
+                                            <div>
+                                                <div class="text-zinc-500 text-[10px]" x-text="t('ov_avg_latency')"></div>
+                                                <div class="text-emerald-400" x-text="`${formatLatency(reqItem.latency_sec || 0)}${reqItem.ttft_ms ? ' (TTFT ' + reqItem.ttft_ms + 'ms)' : ''}`"></div>
+                                            </div>
+                                            <div>
+                                                <div class="text-zinc-500 text-[10px]" x-text="t('act_col_mode')"></div>
+                                                <div class="text-zinc-200" x-text="reqItem.cache_hit ? 'CACHE HIT' : (reqItem.is_stream ? t('act_mode_stream') : t('act_mode_std'))"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+
+                    <!-- Raw JSON collapsible -->
+                    <details class="bg-surface border border-borderline rounded-lg p-3">
+                        <summary class="cursor-pointer font-semibold text-zinc-300" x-text="t('trace_raw_json')"></summary>
+                        <pre class="mt-3 text-[10px] text-zinc-400 overflow-x-auto whitespace-pre-wrap" x-text="JSON.stringify(traceDrawer.data || traceDrawer.fallback || {}, null, 2)"></pre>
+                    </details>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Global Confirm Modal -->
+    <div x-show="confirmModal.open" class="fixed inset-0 z-50 flex items-center justify-center p-4" x-cloak>
+        <div class="absolute inset-0 bg-black/60" @click="confirmModal.open = false"></div>
+        <div class="relative bg-surface border border-borderline rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl z-10">
+            <h3 class="text-base font-semibold text-white" x-text="confirmModal.title"></h3>
+            <p class="text-xs text-zinc-300 leading-relaxed" x-text="confirmModal.message"></p>
+            <div class="flex items-center justify-end gap-3 pt-2">
+                <button @click="confirmModal.open = false" class="px-4 py-2 rounded-lg bg-elevated hover:bg-borderline text-xs font-medium text-zinc-300 transition-colors" x-text="t('cancel')"></button>
+                <button @click="runConfirm()" :disabled="confirmModal.busy" :class="confirmModal.danger ? 'bg-red-600 hover:bg-red-500 text-white' : 'bg-semiblue hover:bg-blue-600 text-white'" class="px-4 py-2 rounded-lg text-xs font-medium transition-colors disabled:opacity-50" x-text="confirmModal.confirmLabel || t('save')"></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Global Toast -->
     <div x-show="toast.visible" x-transition.opacity class="fixed bottom-5 ltr:right-5 rtl:left-5 z-50 px-4 py-2.5 rounded-md border text-xs font-medium shadow-lg flex items-center gap-2.5" :class="toast.type === 'error' ? 'bg-[#2A181B] border-red-500/40 text-red-200' : 'bg-[#1F242D] border-emerald-500/40 text-emerald-200'" x-cloak>
         <span class="w-2 h-2 rounded-full shrink-0" :class="toast.type === 'error' ? 'bg-red-400' : 'bg-emerald-400'"></span>
         <span x-text="toast.message"></span>
     </div>
 
+    <script src="/static/js/i18n.js"></script>
+    <script src="/static/js/formatters.js"></script>
+    <script src="/static/js/api.js"></script>
     <script src="/static/js/app.js"></script>
 </body>
 </html>

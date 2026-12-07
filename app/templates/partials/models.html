@@ -1,127 +1,268 @@
-<!-- ================= VIEW 3: MODELS CATALOG & SPECS ================= -->
+<!-- ================= VIEW 4: MODELS CATALOG & SPECS ================= -->
 <div x-show="currentView === 'models'" class="space-y-4" x-cloak>
+    <!-- Header + Composable Filter Bar -->
     <div class="flex flex-col xl:flex-row items-start xl:items-center justify-between pb-4 border-b border-borderline gap-4">
         <div>
             <div class="flex items-center gap-2.5">
                 <h3 class="text-base font-semibold text-white" x-text="t('mod_title')"></h3>
-                <span class="text-xs font-mono text-zinc-400 tabular-nums" x-text="`${t('mod_showing')} ${filteredModels().length} ${t('mod_of')} ${data.telemetry?.models_catalog?.length || 0}`"></span>
+                <span class="text-xs font-mono text-zinc-400 tabular-nums" x-text="`${filteredModels().length} ${t('of')} ${data.telemetry?.models_catalog?.length || 0}`"></span>
             </div>
             <p class="text-xs text-zinc-400 mt-0.5" x-text="t('mod_sub')"></p>
         </div>
 
-        <div class="flex items-center gap-2 text-xs font-mono flex-wrap w-full xl:w-auto">
-            <!-- Search -->
-            <div class="relative flex-1 sm:flex-initial sm:w-52">
-                <input type="text" x-model="modelsSearch" :placeholder="t('mod_search_placeholder')" class="w-full bg-surface border border-borderline rounded-md px-3 py-1.5 text-xs font-sans text-white placeholder-zinc-500 focus:outline-none focus:border-semiblue transition-colors">
-            </div>
+        <div class="flex flex-wrap items-center gap-2.5 text-xs font-mono w-full xl:w-auto">
+            <input type="text" x-model="modelsState.search" :placeholder="t('mod_search_ph')" class="flex-1 sm:flex-initial sm:w-56 bg-surface border border-borderline rounded-md px-3 py-1.5 text-xs font-sans text-white placeholder-zinc-500 focus:outline-none focus:border-semiblue">
 
-            <!-- Preset Mode Switch -->
-            <div class="flex items-center bg-surface rounded-md border border-borderline p-0.5">
-                <button @click="setModelsMode('iq')" :class="modelsSort === 'iq' ? 'bg-elevated text-white font-medium' : 'text-zinc-400 hover:text-white'" class="px-2.5 py-1 rounded text-xs transition-colors" x-text="t('mod_sort_iq')"></button>
-                <button @click="setModelsMode('gateway')" :class="modelsSort === 'gateway' ? 'bg-elevated text-white font-medium' : 'text-zinc-400 hover:text-white'" class="px-2.5 py-1 rounded text-xs transition-colors" x-text="t('mod_sort_gw')"></button>
-            </div>
+            <select x-model="modelsState.provider" class="bg-surface border border-borderline rounded-md px-3 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
+                <option value="all" x-text="t('prov_all_providers')"></option>
+                <template x-for="pm in (data.providers_meta || [])" :key="pm.display_name">
+                    <option :value="pm.display_name" x-text="pm.display_name"></option>
+                </template>
+            </select>
 
-            <!-- Filters -->
-            <button @click="modelsFilter = 'all'" :class="modelsFilter === 'all' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors" x-text="t('mod_all')"></button>
-            <button @click="modelsFilter = 'S'" :class="modelsFilter === 'S' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors">Tier S</button>
-            <button @click="modelsFilter = 'Google Gemini'" :class="modelsFilter === 'Google Gemini' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors">Gemini</button>
-            <button @click="modelsFilter = 'Groq Cloud'" :class="modelsFilter === 'Groq Cloud' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors">Groq</button>
-            <button @click="modelsFilter = 'OpenRouter'" :class="modelsFilter === 'OpenRouter' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors">OpenRouter</button>
-            <button @click="modelsFilter = 'Audio'" :class="modelsFilter === 'Audio' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'bg-surface text-zinc-300 border-borderline hover:bg-elevated'" class="px-2.5 py-1.5 rounded-md border border-transparent transition-colors">Audio</button>
+            <select x-model="modelsState.capability" class="bg-surface border border-borderline rounded-md px-3 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
+                <option value="all" x-text="t('mod_cap_all')"></option>
+                <option value="chat" x-text="t('mod_cap_chat')"></option>
+                <option value="tools" x-text="t('mod_cap_tools')"></option>
+                <option value="vision" x-text="t('mod_cap_vision')"></option>
+                <option value="reasoning" x-text="t('mod_cap_reasoning')"></option>
+                <option value="structured_outputs" x-text="t('mod_cap_json')"></option>
+                <option value="audio" x-text="t('mod_cap_audio')"></option>
+            </select>
         </div>
     </div>
 
+    <!-- Grounded SSOT + Live Health Table (Zero Dead Columns) -->
     <div class="bg-surface border border-borderline rounded-lg overflow-hidden">
         <div class="overflow-x-auto">
-            <table class="w-full text-[13px] text-start whitespace-nowrap">
+            <table class="w-full text-xs text-start whitespace-nowrap">
                 <thead>
-                    <tr class="text-zinc-200 border-b border-[#3D4150] font-sans bg-[#262832] text-xs font-semibold select-none">
-                        <th @click="sortModels(modelsSort === 'gateway' ? 'gateway_priority' : 'rank')" class="py-3 px-4 text-center font-medium cursor-pointer hover:text-white transition-colors">
+                    <tr class="bg-elevated border-b border-borderline text-zinc-300 font-semibold select-none">
+                        <th @click="sortModels('rank')" class="py-3 px-4 text-center cursor-pointer hover:text-white">
                             <span x-text="t('mod_col_rank')"></span>
-                            <span class="text-[10px] ms-1" x-show="modelsSortCol === 'rank' || modelsSortCol === 'gateway_priority'" x-text="modelsSortDir === 'asc' ? '▲' : '▼'"></span>
+                            <span x-show="modelsState.sortCol === 'rank'" x-text="modelsState.sortDir === 'asc' ? ' ▲' : ' ▼'"></span>
                         </th>
-                        <th @click="sortModels('tier')" class="py-3 px-4 text-center font-medium cursor-pointer hover:text-white transition-colors">
-                            <span x-text="t('mod_col_tier')"></span>
-                            <span class="text-[10px] ms-1" x-show="modelsSortCol === 'tier'" x-text="modelsSortDir === 'asc' ? '▲' : '▼'"></span>
-                        </th>
-                        <th @click="sortModels('id')" class="py-3 px-4 text-start font-medium cursor-pointer hover:text-white transition-colors">
+                        <th @click="sortModels('id')" class="py-3 px-4 text-start cursor-pointer hover:text-white">
                             <span x-text="t('mod_col_model')"></span>
-                            <span class="text-[10px] ms-1" x-show="modelsSortCol === 'id'" x-text="modelsSortDir === 'asc' ? '▲' : '▼'"></span>
+                            <span x-show="modelsState.sortCol === 'id'" x-text="modelsState.sortDir === 'asc' ? ' ▲' : ' ▼'"></span>
                         </th>
-                        <th @click="sortModels('provider')" class="py-3 px-4 text-start font-medium cursor-pointer hover:text-white transition-colors">
+                        <th @click="sortModels('provider')" class="py-3 px-4 text-start cursor-pointer hover:text-white">
                             <span x-text="t('mod_col_prov')"></span>
-                            <span class="text-[10px] ms-1" x-show="modelsSortCol === 'provider'" x-text="modelsSortDir === 'asc' ? '▲' : '▼'"></span>
+                            <span x-show="modelsState.sortCol === 'provider'" x-text="modelsState.sortDir === 'asc' ? ' ▲' : ' ▼'"></span>
                         </th>
-                        <th @click="sortModels('iq_score')" class="py-3 px-4 text-center font-medium cursor-pointer hover:text-white transition-colors">
-                            <span x-text="t('mod_col_iq')"></span>
-                            <span class="text-[10px] ms-1" x-show="modelsSortCol === 'iq_score'" x-text="modelsSortDir === 'asc' ? '▲' : '▼'"></span>
-                        </th>
-                        <th @click="sortModels('context')" class="py-3 px-4 text-end font-medium cursor-pointer hover:text-white transition-colors">
+                        <th @click="sortModels('context_window')" class="py-3 px-4 text-end cursor-pointer hover:text-white">
                             <span x-text="t('mod_col_ctx')"></span>
-                            <span class="text-[10px] ms-1" x-show="modelsSortCol === 'context'" x-text="modelsSortDir === 'asc' ? '▲' : '▼'"></span>
+                            <span x-show="modelsState.sortCol === 'context_window'" x-text="modelsState.sortDir === 'asc' ? ' ▲' : ' ▼'"></span>
                         </th>
-                        <th @click="sortModels('speed_tps')" class="py-3 px-4 text-end font-medium cursor-pointer hover:text-white transition-colors">
-                            <span x-text="t('mod_col_spd')"></span>
-                            <span class="text-[10px] ms-1" x-show="modelsSortCol === 'speed_tps'" x-text="modelsSortDir === 'asc' ? '▲' : '▼'"></span>
+                        <th class="py-3 px-4 text-start" x-text="t('mod_col_caps')"></th>
+                        <th @click="sortModels('daily_limit')" class="py-3 px-4 text-start cursor-pointer hover:text-white">
+                            <span x-text="t('mod_col_limits')"></span>
+                            <span x-show="modelsState.sortCol === 'daily_limit'" x-text="modelsState.sortDir === 'asc' ? ' ▲' : ' ▼'"></span>
                         </th>
-                        <th @click="sortModels('daily_limit')" class="py-3 px-4 text-end font-medium cursor-pointer hover:text-white transition-colors">
-                            <span x-text="t('mod_col_daily')"></span>
-                            <span class="text-[10px] ms-1" x-show="modelsSortCol === 'daily_limit'" x-text="modelsSortDir === 'asc' ? '▲' : '▼'"></span>
+                        <th @click="sortModels('ttft_ms')" class="py-3 px-4 text-start cursor-pointer hover:text-white">
+                            <span x-text="t('mod_col_health')"></span>
+                            <span x-show="modelsState.sortCol === 'ttft_ms'" x-text="modelsState.sortDir === 'asc' ? ' ▲' : ' ▼'"></span>
                         </th>
-                        <th class="py-3 px-4 text-end font-medium" x-text="t('mod_col_min')"></th>
-                        <th @click="sortModels('reqs_today')" class="py-3 px-4 text-end font-medium cursor-pointer hover:text-white transition-colors">
-                            <span x-text="t('mod_col_reqs')"></span>
-                            <span class="text-[10px] ms-1" x-show="modelsSortCol === 'reqs_today'" x-text="modelsSortDir === 'asc' ? '▲' : '▼'"></span>
+                        <th @click="sortModels('reqs_today')" class="py-3 px-4 text-end cursor-pointer hover:text-white">
+                            <span x-text="t('mod_col_today')"></span>
+                            <span x-show="modelsState.sortCol === 'reqs_today'" x-text="modelsState.sortDir === 'asc' ? ' ▲' : ' ▼'"></span>
                         </th>
-                        <th class="py-3 px-4 text-start font-medium" x-text="t('mod_col_skill')"></th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-borderline/70">
+                <tbody class="divide-y divide-borderline/70 font-mono">
                     <template x-for="m in filteredModels()" :key="m.id">
-                        <tr class="hover:bg-elevated/50 transition-colors">
-                            <td class="py-3 px-4 text-center font-mono tabular-nums text-zinc-400" x-text="modelsSort === 'gateway' ? m.gateway_priority : m.rank"></td>
-                            <td class="py-3 px-4 text-center font-mono font-semibold" :class="m.tier === 'S' ? 'text-amber-400' : (m.tier === 'A' ? 'text-emerald-400' : (m.tier === 'Audio' ? 'text-purple-400' : 'text-zinc-400'))" x-text="m.tier"></td>
-                            <td class="py-3 px-4 font-mono font-medium text-start">
-                                <button @click="openModelDetail(m.id)" :title="m.description" class="text-white hover:text-[#54A9FF] transition-colors text-start" x-text="m.id"></button>
+                        <tr @click="openModelDrawer(m.id)" class="hover:bg-elevated/50 cursor-pointer transition-colors">
+                            <td class="py-3 px-4 text-center text-zinc-500 tabular-nums" x-text="m.rank"></td>
+                            <td class="py-3 px-4">
+                                <div class="flex items-center gap-2">
+                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-elevated border border-borderline"
+                                          :class="m.tier === 'S' ? 'text-amber-400' : (m.tier === 'A' ? 'text-emerald-400' : (m.tier === 'Audio' ? 'text-purple-400' : 'text-zinc-400'))"
+                                          x-text="m.tier"></span>
+                                    <span class="text-white font-medium hover:text-[#54A9FF]" x-text="m.id"></span>
+                                </div>
                             </td>
-                            <td class="py-3 px-4 text-start">
-                                <button @click="openProviderDetail(m.provider)" class="inline-flex items-center gap-2 text-zinc-200 hover:text-[#54A9FF] font-medium transition-colors">
-                                    <template x-if="m.provider.includes('Gemini')">
-                                        <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none"><path d="M12 1.5C12.35 7.2 16.8 11.65 22.5 12C16.8 12.35 12.35 16.8 12 22.5C11.65 16.8 7.2 12.35 1.5 12C7.2 11.65 11.65 7.2 12 1.5Z" fill="#4285F4"/></svg>
-                                    </template>
-                                    <template x-if="m.provider.includes('Groq')">
-                                        <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none"><path d="M12 2.5C6.75 2.5 2.5 6.75 2.5 12C2.5 17.25 6.75 21.5 12 21.5C14.7 21.5 17.15 20.36 18.88 18.54L16.32 16.05C15.22 17.22 13.7 17.95 12 17.95C8.71 17.95 6.05 15.29 6.05 12C6.05 8.71 8.71 6.05 12 6.05C15.29 6.05 17.95 8.71 17.95 12V13.8H12V17.1H21.5V12C21.5 6.75 17.25 2.5 12 2.5Z" fill="#F55036"/></svg>
-                                    </template>
-                                    <template x-if="!m.provider.includes('Gemini') && !m.provider.includes('Groq')">
-                                        <svg class="w-3.5 h-3.5 shrink-0 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
-                                    </template>
-                                    <span x-text="m.provider"></span>
-                                </button>
+                            <td class="py-3 px-4 font-sans text-zinc-300">
+                                <button @click.stop="switchView('providers', { provider: m.provider })" class="hover:text-[#54A9FF] transition-colors" x-text="m.provider"></button>
                             </td>
-                            <td class="py-3 px-4 text-center font-mono tabular-nums font-medium" :class="m.iq_score >= 90 ? 'text-amber-400' : (m.iq_score >= 80 ? 'text-emerald-400' : 'text-zinc-300')" x-text="`${m.iq_score}%`"></td>
-                            <td class="py-3 px-4 text-end font-mono tabular-nums font-semibold text-blue-400" :title="m.context" x-text="formatContext(m.context)"></td>
-                            <td class="py-3 px-4 text-end font-mono tabular-nums font-medium"
-                                :class="m.speed_tps >= 500 ? 'text-emerald-400' : (m.speed_tps >= 150 ? 'text-blue-400' : (m.speed_tps > 0 ? 'text-zinc-300' : 'text-purple-400'))"
-                                :title="m.live_ttft_ms ? `Live TTFT: ${m.live_ttft_ms} ms` : ''"
-                                x-text="m.speed_tps > 0 ? `${formatNumber(m.speed_tps)} T/s` : m.speed"></td>
-                            <td class="py-3 px-4 text-end font-mono tabular-nums font-medium"
-                                :class="m.daily_limit >= 1000 ? 'text-emerald-400' : 'text-amber-400'"
-                                :title="m.limits"
-                                x-text="formatDailyLimit(m.daily_limit)"></td>
-                            <td class="py-3 px-4 text-end font-mono tabular-nums text-zinc-200 text-xs"
-                                :title="m.limits"
-                                x-text="formatMinuteLimit(m.minute_limit)"></td>
-                            <td class="py-3 px-4 text-end font-mono tabular-nums font-medium" :class="m.reqs_today > 0 ? 'text-white' : 'text-zinc-500'" :title="`${formatNumber(m.tokens_today || 0)} tokens`" x-text="formatNumber(m.reqs_today)"></td>
-                            <td class="py-3 px-4 text-zinc-300 text-start" x-text="m.skills && m.skills.length ? formatSkill(m.skills[0]) : '-'"></td>
+                            <td class="py-3 px-4 text-end tabular-nums">
+                                <div class="text-blue-400 font-semibold" x-text="formatContext(m.context_window)"></div>
+                                <div x-show="m.max_output > 0" class="text-[10px] text-zinc-500" x-text="`${t('mod_max_out')}: ${formatContext(m.max_output)}`"></div>
+                            </td>
+                            <td class="py-3 px-4">
+                                <div class="flex flex-wrap gap-1">
+                                    <template x-for="cap in fmt.capabilityBadges(m.capabilities)" :key="cap">
+                                        <span class="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/10 text-emerald-300 border border-emerald-500/20" x-text="cap === 'structured_outputs' ? 'JSON' : cap"></span>
+                                    </template>
+                                    <span x-show="(m.endpoint_kind || '').startsWith('audio')" class="px-1.5 py-0.5 rounded text-[10px] bg-purple-500/15 text-purple-300 border border-purple-500/25">audio</span>
+                                    <span x-show="fmt.capabilityBadges(m.capabilities).length === 0 && !(m.endpoint_kind || '').startsWith('audio')" class="text-zinc-500">—</span>
+                                </div>
+                            </td>
+                            <td class="py-3 px-4">
+                                <div class="flex flex-wrap gap-1">
+                                    <template x-for="badge in fmt.limitBadges(m)" :key="badge">
+                                        <span class="px-1.5 py-0.5 rounded text-[10px] bg-elevated border border-borderline text-zinc-300" x-text="badge"></span>
+                                    </template>
+                                    <span x-show="fmt.limitBadges(m).length === 0" class="text-zinc-500">—</span>
+                                </div>
+                            </td>
+                            <td class="py-3 px-4">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-2 h-2 rounded-full shrink-0" :class="m.circuit_state === 'CLOSED' ? 'bg-emerald-400' : (m.circuit_state === 'HALF_OPEN' ? 'bg-amber-400' : 'bg-red-400')"></span>
+                                    <span class="text-zinc-200 tabular-nums" x-text="m.ttft_ms !== null && m.ttft_ms !== undefined ? `${m.ttft_ms}ms` : '—'"></span>
+                                    <span class="text-[10px] text-zinc-400" x-text="`(${m.active_channels || 0} ch)`"></span>
+                                    <span x-show="(m.blocked_channels || 0) > 0" class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[10px]" x-text="`${m.blocked_channels} ${t('isolated')}`"></span>
+                                </div>
+                            </td>
+                            <td class="py-3 px-4 text-end tabular-nums">
+                                <div :class="(m.reqs_today || 0) > 0 ? 'text-white font-semibold' : 'text-zinc-500'" x-text="`${formatNumber(m.reqs_today || 0)} ${t('req_unit')}`"></div>
+                                <div x-show="(m.tokens_today || 0) > 0" class="text-[10px] text-zinc-500" x-text="`${formatNumber(m.tokens_today || 0)} ${t('tok_unit')}`"></div>
+                            </td>
                         </tr>
                     </template>
-                    <template x-if="!filteredModels().length">
-                        <tr>
-                            <td colspan="11" class="py-10 text-center text-xs text-zinc-500 font-sans" x-text="t('mod_no_match')"></td>
-                        </tr>
-                    </template>
+                    <tr x-show="filteredModels().length === 0">
+                        <td colspan="8" class="py-10 text-center text-xs text-zinc-500 font-sans" x-text="t('mod_no_match')"></td>
+                    </tr>
                 </tbody>
             </table>
+        </div>
+    </div>
+
+    <!-- ================= 2-TAB MODEL INSPECTOR SLIDE-OVER DRAWER ================= -->
+    <div x-show="modelsState.drawerModel" class="fixed inset-0 z-40 overflow-hidden" x-cloak>
+        <div class="absolute inset-0 bg-black/60" @click="modelsState.drawerModel = null"></div>
+        <div class="absolute inset-y-0 ltr:right-0 rtl:left-0 max-w-full flex ltr:pl-10 rtl:pr-10">
+            <div class="w-screen max-w-2xl bg-canvas ltr:border-l rtl:border-r border-borderline flex flex-col shadow-2xl">
+                <!-- Drawer Header -->
+                <div class="px-6 py-4 border-b border-borderline bg-surface flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <h4 class="text-sm font-bold font-mono text-white truncate" x-text="modelsState.drawerModel?.id || ''"></h4>
+                            <span x-show="modelsState.drawerModel?.tier" class="px-2 py-0.5 rounded bg-elevated border border-borderline text-[10px] font-mono text-amber-400" x-text="`Tier ${modelsState.drawerModel?.tier || ''}`"></span>
+                        </div>
+                        <div class="text-xs text-zinc-400 mt-1 flex flex-wrap items-center gap-2">
+                            <span x-text="modelsState.drawerModel?.developer || '--'"></span>
+                            <span>•</span>
+                            <button @click="const p = modelsState.drawerModel?.provider; modelsState.drawerModel = null; if (p) switchView('providers', { provider: p })" class="text-[#54A9FF] hover:underline" x-text="modelsState.drawerModel?.provider || '--'"></button>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button @click="testModelInPlayground(modelsState.drawerModel?.id)" class="px-3 py-1.5 rounded bg-semiblue hover:bg-blue-600 text-xs font-medium text-white transition-colors" x-text="t('mod_test_pg')"></button>
+                        <button @click="modelsState.drawerModel = null" class="text-zinc-400 hover:text-white p-1">✕</button>
+                    </div>
+                </div>
+
+                <!-- 2 Real Tabs -->
+                <div class="px-6 py-2.5 border-b border-borderline bg-surface/60 flex items-center gap-2 text-xs">
+                    <button @click="switchModelDrawerTab('specs')" :class="modelsState.drawerTab === 'specs' ? 'bg-semiblue text-white font-medium' : 'text-zinc-400 hover:text-white bg-elevated/40'" class="px-3 py-1.5 rounded-md transition-colors" x-text="t('mod_drawer_tab_specs')"></button>
+                    <button @click="switchModelDrawerTab('json')" :class="modelsState.drawerTab === 'json' ? 'bg-semiblue text-white font-medium' : 'text-zinc-400 hover:text-white bg-elevated/40'" class="px-3 py-1.5 rounded-md transition-colors" x-text="t('mod_drawer_tab_json')"></button>
+                </div>
+
+                <!-- Drawer Body -->
+                <div class="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
+                    <!-- TAB 1: SPECS, CHANNELS, RECENT REQUESTS & CURL -->
+                    <div x-show="modelsState.drawerTab === 'specs'" class="space-y-5">
+                        <p x-show="modelsState.drawerModel?.description" class="text-zinc-300 leading-relaxed" x-text="modelsState.drawerModel?.description"></p>
+
+                        <!-- 3 KPIs -->
+                        <div class="grid grid-cols-3 gap-3 font-mono">
+                            <div class="bg-surface border border-borderline rounded-lg p-3.5">
+                                <div class="text-zinc-400 font-sans mb-1" x-text="t('mod_col_ctx')"></div>
+                                <div class="text-blue-400 font-semibold text-sm" x-text="formatContext(modelsState.drawerModel?.metadata?.context_window || 0)"></div>
+                                <div class="text-[10px] text-zinc-500 mt-0.5" x-text="`${t('mod_max_out')}: ${formatContext(modelsState.drawerModel?.metadata?.max_output || 0)}`"></div>
+                            </div>
+                            <div class="bg-surface border border-borderline rounded-lg p-3.5">
+                                <div class="text-zinc-400 font-sans mb-1" x-text="t('rt_col_circuit')"></div>
+                                <div class="font-semibold text-sm" :class="modelsState.drawerModel?.health?.circuit_state === 'CLOSED' ? 'text-emerald-400' : 'text-red-400'" x-text="modelsState.drawerModel?.health?.circuit_state || 'CLOSED'"></div>
+                                <div class="text-[10px] text-zinc-500 mt-0.5" x-text="`TTFT: ${modelsState.drawerModel?.health?.ttft_ms ? modelsState.drawerModel.health.ttft_ms + 'ms' : '—'}`"></div>
+                            </div>
+                            <div class="bg-surface border border-borderline rounded-lg p-3.5">
+                                <div class="text-zinc-400 font-sans mb-1" x-text="t('an_7d')"></div>
+                                <div class="text-white font-semibold text-sm" x-text="`${formatNumber(modelsState.drawerModel?.usage?.week_requests || 0)} ${t('req_unit')}`"></div>
+                                <div class="text-[10px] text-emerald-400 mt-0.5" x-text="`${formatNumber(modelsState.drawerModel?.usage?.week_tokens || 0)} ${t('tok_unit')}`"></div>
+                            </div>
+                        </div>
+
+                        <!-- Capabilities -->
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono">
+                            <template x-for="(enabled, capKey) in (modelsState.drawerModel?.metadata?.capabilities || {})" :key="capKey">
+                                <div class="rounded-md px-3 py-2 border flex items-center justify-between" :class="enabled ? 'bg-emerald-500/10 border-emerald-500/30 text-zinc-100' : 'bg-elevated/40 border-borderline text-zinc-500'">
+                                    <span class="truncate" x-text="capKey === 'structured_outputs' ? 'JSON' : capKey"></span>
+                                    <span class="w-1.5 h-1.5 rounded-full" :class="enabled ? 'bg-emerald-400' : 'bg-zinc-600'"></span>
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- SSOT Metadata Table -->
+                        <div class="bg-surface border border-borderline rounded-lg overflow-hidden">
+                            <table class="w-full text-xs">
+                                <tbody class="divide-y divide-borderline/60">
+                                    <tr><td class="py-2.5 px-4 text-zinc-400 w-36" x-text="t('mod_family')"></td><td class="py-2.5 px-4 font-mono text-zinc-200" x-text="modelsState.drawerModel?.metadata?.family || '--'"></td></tr>
+                                    <tr><td class="py-2.5 px-4 text-zinc-400" x-text="t('mod_modality')"></td><td class="py-2.5 px-4 font-mono text-zinc-200" x-text="modelsState.drawerModel?.metadata?.modality || '--'"></td></tr>
+                                    <tr><td class="py-2.5 px-4 text-zinc-400" x-text="t('mod_open_weights')"></td><td class="py-2.5 px-4 font-mono text-zinc-200" x-text="modelsState.drawerModel?.metadata?.open_weights ? t('yes') : t('no')"></td></tr>
+                                    <tr><td class="py-2.5 px-4 text-zinc-400" x-text="t('mod_release')"></td><td class="py-2.5 px-4 font-mono text-zinc-200" x-text="modelsState.drawerModel?.metadata?.release_date || 'N/A'"></td></tr>
+                                    <tr x-show="modelsState.drawerModel?.metadata?.provider_constraints"><td class="py-2.5 px-4 text-zinc-400" x-text="t('mod_constraints')"></td><td class="py-2.5 px-4 text-amber-200" x-text="modelsState.drawerModel?.metadata?.provider_constraints"></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Serving Channels -->
+                        <div class="bg-surface border border-borderline rounded-lg overflow-hidden">
+                            <div class="px-4 py-2.5 border-b border-borderline flex items-center justify-between">
+                                <span class="font-semibold text-white" x-text="t('mod_serving_ch')"></span>
+                                <span class="font-mono text-zinc-400" x-text="(modelsState.drawerModel?.channels || []).length"></span>
+                            </div>
+                            <div class="divide-y divide-borderline/60 max-h-48 overflow-y-auto font-mono">
+                                <template x-for="ch in (modelsState.drawerModel?.channels || [])" :key="ch.id">
+                                    <div class="px-4 py-2 flex items-center justify-between gap-2">
+                                        <span class="text-zinc-200 font-sans truncate" x-text="`#${ch.id} ${ch.name}`"></span>
+                                        <div class="flex items-center gap-2 shrink-0 text-[11px]">
+                                            <span class="text-emerald-400" dir="ltr" x-text="ch.remaining_rpd !== undefined && ch.remaining_rpd !== null ? `${formatNumber(ch.remaining_rpd)}/${formatNumber(ch.rpd_limit || 0)}` : '—'"></span>
+                                            <span class="px-1.5 py-0.5 rounded text-[10px]" :class="(ch.runtime_state || 'OK') === 'OK' && ch.status === 'Active' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'" x-text="ch.status !== 'Active' ? t('disabled') : (ch.runtime_state || 'OK')"></span>
+                                        </div>
+                                    </div>
+                                </template>
+                                <div x-show="!(modelsState.drawerModel?.channels || []).length" class="py-4 text-center text-zinc-500 font-sans" x-text="t('no_data')"></div>
+                            </div>
+                        </div>
+
+                        <!-- Recent Requests (Clickable to Visual Trace Drawer!) -->
+                        <div class="bg-surface border border-borderline rounded-lg overflow-hidden">
+                            <div class="px-4 py-2.5 border-b border-borderline font-semibold text-white" x-text="t('mod_recent_reqs')"></div>
+                            <div class="divide-y divide-borderline/60 max-h-48 overflow-y-auto font-mono">
+                                <template x-for="(l, idx) in (modelsState.drawerModel?.recent_logs || [])" :key="idx">
+                                    <div @click="modelsState.drawerModel = null; openTrace(l.request_id, { kind: 'request', ...l })" class="px-4 py-2 flex items-center justify-between gap-2 hover:bg-elevated/50 cursor-pointer">
+                                        <div class="min-w-0">
+                                            <div class="text-zinc-300 truncate font-sans" x-text="l.channel || '--'"></div>
+                                            <div class="text-[10px] text-zinc-500" x-text="l.time"></div>
+                                        </div>
+                                        <div class="text-end shrink-0 text-[11px]">
+                                            <div class="text-emerald-400" x-text="formatLatency(l.latency_sec || 0)"></div>
+                                            <div class="text-zinc-400" x-text="`${formatNumber(l.prompt_tokens || 0)} / ${formatNumber(l.completion_tokens || 0)}`"></div>
+                                        </div>
+                                    </div>
+                                </template>
+                                <div x-show="!(modelsState.drawerModel?.recent_logs || []).length" class="py-4 text-center text-zinc-500 font-sans" x-text="t('no_data')"></div>
+                            </div>
+                        </div>
+
+                        <!-- Clean cURL Quickstart (Token Placeholder) -->
+                        <div class="bg-surface border border-borderline rounded-lg p-4 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="font-semibold text-white" x-text="t('mod_curl')"></span>
+                                <button @click="copyModelCurl(modelsState.drawerModel?.id)" class="text-xs font-mono text-[#54A9FF] hover:underline" x-text="modelsState.copiedCurl ? t('copied') : t('copy')"></button>
+                            </div>
+                            <p class="text-[11px] text-zinc-400" x-text="t('mod_curl_hint')"></p>
+                            <pre class="bg-canvas border border-borderline rounded-md p-3 text-[11px] font-mono text-zinc-300 overflow-x-auto leading-relaxed" dir="ltr" x-text="fmt.buildCurlSnippet(window.location.origin, modelsState.drawerModel?.id)"></pre>
+                        </div>
+                    </div>
+
+                    <!-- TAB 2: SSOT RAW JSON -->
+                    <div x-show="modelsState.drawerTab === 'json'" class="bg-surface border border-borderline rounded-lg p-4">
+                        <div x-show="modelsState.loadingRaw" class="py-12 text-center text-zinc-400 animate-pulse" x-text="t('loading')"></div>
+                        <pre x-show="!modelsState.loadingRaw && modelsState.rawJson" class="bg-canvas border border-borderline rounded-md p-4 text-[11px] font-mono text-zinc-300 overflow-x-auto max-h-[600px] whitespace-pre-wrap" dir="ltr" x-text="modelsState.rawJson ? JSON.stringify(modelsState.rawJson.raw || modelsState.rawJson, null, 2) : ''"></pre>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </div>

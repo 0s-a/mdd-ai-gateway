@@ -1,4 +1,4 @@
-<!-- ================= VIEW 5: PLAYGROUND ================= -->
+<!-- ================= VIEW 7: PLAYGROUND ================= -->
 <div x-show="currentView === 'playground'" class="space-y-6" x-cloak>
     <div class="pb-4 border-b border-borderline">
         <h3 class="text-base font-semibold text-white" x-text="t('pg_title')"></h3>
@@ -10,7 +10,7 @@
             <div>
                 <label class="block text-xs font-medium text-zinc-300 mb-1.5" x-text="t('pg_select')"></label>
                 <select x-model="playground.model" class="w-full bg-surface border border-borderline rounded-md px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-semiblue">
-                    <template x-for="(modelsList, provName) in data.telemetry?.available_models" :key="provName">
+                    <template x-for="(modelsList, provName) in (data.telemetry?.available_models || {})" :key="provName">
                         <optgroup :label="provName">
                             <template x-for="m in modelsList" :key="m">
                                 <option :value="m" x-text="m" :selected="m === playground.model"></option>
@@ -22,42 +22,50 @@
 
             <div>
                 <label class="block text-xs font-medium text-zinc-300 mb-1.5" x-text="t('pg_prompt')"></label>
-                <textarea x-model="playground.message" rows="5" class="w-full bg-surface border border-borderline rounded-md p-3 text-[13px] text-white focus:outline-none focus:border-semiblue placeholder-zinc-500 resize-none font-sans" :placeholder="t('pg_placeholder')"></textarea>
+                <textarea x-model="playground.message" rows="6" class="w-full bg-surface border border-borderline rounded-md p-3 text-[13px] text-white focus:outline-none focus:border-semiblue placeholder-zinc-500 resize-none font-sans" :placeholder="t('pg_placeholder')"></textarea>
             </div>
 
-            <button @click="runPlaygroundTest()" :disabled="testing" class="w-full py-2.5 px-4 rounded-md font-medium text-xs bg-semiblue hover:bg-blue-600 text-white flex items-center justify-center gap-2 transition-colors disabled:opacity-50">
-                <svg class="w-3.5 h-3.5" :class="testing ? 'animate-spin' : ''" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                <span x-text="testing ? t('pg_sending') : t('pg_send')"></span>
+            <button @click="runPlaygroundTest()" :disabled="playground.testing" class="w-full py-2.5 px-4 rounded-md font-medium text-xs bg-semiblue hover:bg-blue-600 text-white flex items-center justify-center gap-2 transition-colors disabled:opacity-50">
+                <svg class="w-3.5 h-3.5" :class="playground.testing ? 'animate-spin' : ''" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                <span x-text="playground.testing ? t('pg_sending') : t('pg_send')"></span>
             </button>
         </div>
 
-        <div class="lg:col-span-7 bg-surface border border-borderline rounded-lg p-5 flex flex-col justify-between min-h-[300px]">
+        <div class="lg:col-span-7 bg-surface border border-borderline rounded-lg p-5 flex flex-col justify-between min-h-[340px]">
             <div>
                 <div class="flex items-center justify-between pb-3 border-b border-borderline mb-4 text-xs font-mono">
                     <span class="text-zinc-400" x-text="t('pg_console')"></span>
                     <div class="flex items-center gap-3 text-xs" x-show="playground.result">
                         <span class="text-emerald-400 font-medium" x-text="`${playground.result?.latency_ms || 0}ms`"></span>
                         <span class="text-zinc-600">•</span>
-                        <span class="text-zinc-300" x-text="`${playground.result?.total_tokens || 0} ${t('pg_tokens_label')}`"></span>
+                        <span class="text-zinc-300" x-text="`${playground.result?.total_tokens || 0} ${t('tok_unit')}`"></span>
                     </div>
                 </div>
 
                 <div class="text-[13px] text-zinc-200 leading-relaxed font-mono whitespace-pre-wrap">
-                    <template x-if="testing">
+                    <template x-if="playground.testing">
                         <div class="text-zinc-400 animate-pulse py-12 text-center" x-text="t('pg_waiting')"></div>
                     </template>
-                    <template x-if="!testing && !playground.result">
+                    <template x-if="!playground.testing && !playground.result">
                         <div class="text-zinc-500 py-12 text-center font-sans" x-text="t('pg_empty')"></div>
                     </template>
-                    <template x-if="!testing && playground.result">
+                    <template x-if="!playground.testing && playground.result">
                         <div :class="playground.result?.success ? 'text-zinc-100' : 'text-red-400'" x-text="playground.result?.reply || playground.result?.error"></div>
                     </template>
                 </div>
             </div>
 
-            <div class="mt-4 pt-3 border-t border-borderline flex items-center justify-between text-xs font-mono text-zinc-400" x-show="playground.result">
-                <span x-text="`${t('pg_actual_model')}: ${playground.result?.model || ''}`"></span>
-                <span x-text="`${t('ov_input')}: ${playground.result?.prompt_tokens || 0} | ${t('ov_output')}: ${playground.result?.completion_tokens || 0}`"></span>
+            <div class="mt-4 pt-3 border-t border-borderline flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-zinc-400" x-show="playground.result">
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span><span x-text="t('pg_requested')"></span>: <strong class="text-zinc-200" x-text="playground.result?.requested_model || playground.model"></strong></span>
+                    <span><span x-text="t('pg_resolved')"></span>: <strong class="text-white" x-text="playground.result?.model || playground.result?.resolved_model || '--'"></strong></span>
+                    <span><span x-text="t('pg_channel')"></span>: <strong class="text-[#54A9FF]" x-text="playground.result?.channel_name || '--'"></strong></span>
+                    <span x-text="`${t('in_tokens')}: ${playground.result?.prompt_tokens || 0} | ${t('out_tokens')}: ${playground.result?.completion_tokens || 0}`"></span>
+                </div>
+                <button x-show="playground.result?.request_id"
+                        @click="openTrace(playground.result.request_id, playground.result)"
+                        class="px-3 py-1 rounded border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 transition-colors"
+                        x-text="t('pg_inspect_trace')"></button>
             </div>
         </div>
     </div>

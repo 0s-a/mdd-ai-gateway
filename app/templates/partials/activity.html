@@ -1,0 +1,321 @@
+<!-- ================= VIEW 2: ACTIVITY ================= -->
+<div x-show="currentView === 'activity'" class="space-y-4" x-cloak>
+    <!-- Header + 3 Explicit Tabs -->
+    <div class="flex flex-col xl:flex-row items-start xl:items-center justify-between pb-4 border-b border-borderline gap-4">
+        <div class="flex flex-wrap items-center gap-3">
+            <div>
+                <div class="flex items-center gap-2.5">
+                    <h3 class="text-base font-semibold text-white" x-text="t('act_title')"></h3>
+                    <span class="text-xs font-mono text-zinc-400 tabular-nums" x-text="`(${formatNumber(activity.tab === 'requests' ? (activity.requestsData.total || 0) : activity.tab === 'errors' ? (activity.errorsData.total || 0) : (activity.routingData.total || 0))})`"></span>
+                </div>
+                <p class="text-xs text-zinc-400 mt-0.5" x-text="t('act_sub')"></p>
+            </div>
+
+            <div class="flex items-center gap-1.5 bg-surface border border-borderline p-1 rounded-lg">
+                <button @click="setActivityTab('requests')" :class="activity.tab === 'requests' ? 'bg-semiblue text-white font-medium' : 'text-zinc-400 hover:text-white'" class="px-3 py-1.5 rounded-md text-xs transition-colors flex items-center gap-2">
+                    <span x-text="t('act_tab_requests')"></span>
+                    <span class="px-1.5 py-0.2 rounded bg-black/20 text-[10px] font-mono" x-text="activity.requestsData.total || 0"></span>
+                </button>
+                <button @click="setActivityTab('errors')" :class="activity.tab === 'errors' ? 'bg-red-600 text-white font-medium' : 'text-zinc-400 hover:text-white'" class="px-3 py-1.5 rounded-md text-xs transition-colors flex items-center gap-2">
+                    <span x-text="t('act_tab_errors')"></span>
+                    <span class="px-1.5 py-0.2 rounded bg-black/20 text-[10px] font-mono" x-text="activity.errorsData.total || 0"></span>
+                </button>
+                <button @click="setActivityTab('routing')" :class="activity.tab === 'routing' ? 'bg-semiblue text-white font-medium' : 'text-zinc-400 hover:text-white'" class="px-3 py-1.5 rounded-md text-xs transition-colors flex items-center gap-2">
+                    <span x-text="t('act_tab_routing')"></span>
+                    <span class="px-1.5 py-0.2 rounded bg-black/20 text-[10px] font-mono" x-text="activity.routingData.total || 0"></span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Right Action Buttons -->
+        <div class="flex items-center gap-3">
+            <button @click="activity.liveTail = !activity.liveTail" :class="activity.liveTail ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' : 'border-borderline bg-surface text-zinc-300'" class="px-3 py-1.5 rounded-md border text-xs font-mono flex items-center gap-2 transition-colors">
+                <span class="w-2 h-2 rounded-full" :class="activity.liveTail ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-500'"></span>
+                <span x-text="t('act_live_tail')"></span>
+            </button>
+
+            <button x-show="activity.tab !== 'errors'" @click="exportActivityCsv()" class="px-3 py-1.5 rounded-md bg-surface hover:bg-elevated border border-borderline text-xs font-mono text-zinc-200 transition-colors" x-text="t('export_csv')"></button>
+
+            <button x-show="activity.tab === 'errors' && (activity.errorsData.total || 0) > 0" @click="confirmClearErrors()" class="px-3 py-1.5 rounded-md bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-xs font-mono text-red-300 transition-colors" x-text="t('act_clear_errs')"></button>
+        </div>
+    </div>
+
+    <!-- 4-Control Filter Bar -->
+    <div class="bg-surface border border-borderline rounded-lg p-4 flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
+        <div class="flex flex-wrap items-center gap-3 flex-1">
+            <!-- 1. Search input -->
+            <div class="relative flex-1 min-w-[200px] max-w-sm">
+                <input type="text" x-model="activity.search" @input.debounce.300ms="refreshActivity(1)" :placeholder="t('act_search_ph')" class="w-full bg-canvas border border-borderline rounded-md px-3 py-2 text-xs font-sans text-white placeholder-zinc-500 focus:outline-none focus:border-semiblue transition-colors">
+            </div>
+
+            <!-- 2. Dynamic Provider select -->
+            <select x-model="activity.provider" @change="refreshActivity(1)" class="bg-canvas border border-borderline rounded-md px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
+                <option value="all" x-text="t('all')"></option>
+                <template x-for="pm in (data.providers_meta || [])" :key="pm.display_name">
+                    <option :value="pm.display_name" x-text="pm.display_name"></option>
+                </template>
+            </select>
+
+            <!-- 3. Date picker -->
+            <div class="flex items-center gap-1.5">
+                <input type="date" x-model="activity.date" @change="refreshActivity(1)" class="bg-canvas border border-borderline rounded-md px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-semiblue [color-scheme:dark]">
+                <button x-show="activity.date" @click="activity.date = ''; refreshActivity(1)" class="text-zinc-400 hover:text-white px-1">✕</button>
+            </div>
+
+            <!-- 4. One Contextual select depending on activity.tab -->
+            <!-- Requests mode -->
+            <select x-show="activity.tab === 'requests'" x-model="activity.mode" @change="refreshActivity(1)" class="bg-canvas border border-borderline rounded-md px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
+                <option value="all" x-text="t('act_mode_all')"></option>
+                <option value="stream" x-text="t('act_mode_stream')"></option>
+                <option value="standard" x-text="t('act_mode_std')"></option>
+                <option value="cache" x-text="t('act_mode_cache')"></option>
+                <option value="failover" x-text="t('act_mode_failover')"></option>
+            </select>
+
+            <!-- Errors code -->
+            <select x-show="activity.tab === 'errors'" x-model="activity.errorCode" @change="refreshActivity(1)" class="bg-canvas border border-borderline rounded-md px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
+                <option value="all" x-text="t('act_err_all')"></option>
+                <option value="429" x-text="t('act_err_429')"></option>
+                <option value="5xx" x-text="t('act_err_5xx')"></option>
+                <option value="4xx" x-text="t('act_err_4xx')"></option>
+            </select>
+
+            <!-- Routing outcome -->
+            <select x-show="activity.tab === 'routing'" x-model="activity.routingOutcome" @change="refreshActivity(1)" class="bg-canvas border border-borderline rounded-md px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
+                <option value="all" x-text="t('act_rt_all')"></option>
+                <option value="direct" x-text="t('act_rt_direct')"></option>
+                <option value="failover" x-text="t('act_rt_failover')"></option>
+                <option value="error" x-text="t('act_rt_error')"></option>
+                <option value="cancelled" x-text="t('act_rt_cancelled')"></option>
+                <option value="pending" x-text="t('act_rt_pending')"></option>
+            </select>
+        </div>
+
+        <!-- Page Size select -->
+        <select x-model.number="activity.limit" @change="refreshActivity(1)" class="bg-canvas border border-borderline rounded-md px-2.5 py-2 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
+            <option value="30">30</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+        </select>
+    </div>
+
+    <!-- Tab-specific Summary Strip -->
+    <!-- Requests summary (3 cards) -->
+    <div x-show="activity.tab === 'requests'" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-surface border border-borderline rounded-lg p-4 font-mono">
+            <div class="text-zinc-500 text-xs mb-1" x-text="t('act_sum_reqs')"></div>
+            <div class="text-lg font-bold text-white" x-text="formatNumber(activity.requestsData.total || 0)"></div>
+        </div>
+        <div class="bg-surface border border-borderline rounded-lg p-4 font-mono">
+            <div class="text-zinc-500 text-xs mb-1" x-text="t('act_sum_tokens')"></div>
+            <div class="text-lg font-bold text-semiblue" x-text="formatNumber(activity.requestsData.summary?.total_tokens || 0)"></div>
+        </div>
+        <div class="bg-surface border border-borderline rounded-lg p-4 font-mono">
+            <div class="text-zinc-500 text-xs mb-1" x-text="t('ov_avg_latency')"></div>
+            <div class="text-lg font-bold text-emerald-400" x-text="formatLatency(activity.requestsData.summary?.avg_latency_sec || 0)"></div>
+        </div>
+    </div>
+
+    <!-- Errors summary (4 cards) -->
+    <div x-show="activity.tab === 'errors'" class="grid grid-cols-1 md:grid-cols-4 gap-4 font-mono">
+        <div class="bg-surface border border-borderline rounded-lg p-4">
+            <div class="text-zinc-500 text-xs mb-1" x-text="t('act_sum_errs')"></div>
+            <div class="text-lg font-bold text-red-400" x-text="formatNumber(activity.errorsData.total || 0)"></div>
+        </div>
+        <div class="bg-surface border border-borderline rounded-lg p-4">
+            <div class="text-zinc-500 text-xs mb-1" x-text="t('act_err_429')"></div>
+            <div class="text-lg font-bold text-amber-400" x-text="formatNumber(activity.errorsData.summary?.rate_limits_429 || 0)"></div>
+        </div>
+        <div class="bg-surface border border-borderline rounded-lg p-4">
+            <div class="text-zinc-500 text-xs mb-1" x-text="t('act_err_5xx')"></div>
+            <div class="text-lg font-bold text-red-500" x-text="formatNumber(activity.errorsData.summary?.server_5xx || 0)"></div>
+        </div>
+        <div class="bg-surface border border-borderline rounded-lg p-4">
+            <div class="text-zinc-500 text-xs mb-1" x-text="t('act_err_4xx')"></div>
+            <div class="text-lg font-bold text-zinc-300" x-text="formatNumber(activity.errorsData.summary?.client_4xx || 0)"></div>
+        </div>
+    </div>
+
+    <!-- Routing summary (4 cards) -->
+    <div x-show="activity.tab === 'routing'" class="grid grid-cols-1 md:grid-cols-4 gap-4 font-mono">
+        <div class="bg-surface border border-borderline rounded-lg p-4">
+            <div class="text-zinc-500 text-xs mb-1" x-text="t('act_sum_decisions')"></div>
+            <div class="text-lg font-bold text-white" x-text="formatNumber(activity.routingData.total || 0)"></div>
+        </div>
+        <div class="bg-surface border border-borderline rounded-lg p-4">
+            <div class="text-zinc-500 text-xs mb-1" x-text="t('act_sum_failovers')"></div>
+            <div class="text-lg font-bold text-amber-400" x-text="formatNumber(activity.routingData.summary?.failovers || 0)"></div>
+        </div>
+        <div class="bg-surface border border-borderline rounded-lg p-4">
+            <div class="text-zinc-500 text-xs mb-1" x-text="t('act_err_all')"></div>
+            <div class="text-lg font-bold text-red-400" x-text="formatNumber(activity.routingData.summary?.errors || 0)"></div>
+        </div>
+        <div class="bg-surface border border-borderline rounded-lg p-4">
+            <div class="text-zinc-500 text-xs mb-1" x-text="t('ov_avg_latency')"></div>
+            <div class="text-lg font-bold text-emerald-400" x-text="`${activity.routingData.summary?.avg_decision_ms || 0}ms`"></div>
+        </div>
+    </div>
+
+    <!-- Hint Bar -->
+    <div class="bg-surface/50 border border-borderline/60 rounded-md px-4 py-2 text-[11px] font-mono text-zinc-400 flex items-center justify-between">
+        <span x-text="t('act_trace_hint')"></span>
+        <span class="text-zinc-500">MDD Gateway Activity Engine</span>
+    </div>
+
+    <!-- 3 Clean Tables -->
+    <!-- 1. Requests Table -->
+    <div x-show="activity.tab === 'requests'" class="bg-surface border border-borderline rounded-lg overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-start border-collapse font-mono text-xs">
+                <thead>
+                    <tr class="bg-elevated border-b border-borderline text-zinc-400 font-semibold whitespace-nowrap">
+                        <th @click="sortActivity('time')" class="p-3.5 text-start cursor-pointer hover:text-white">
+                            <span x-text="t('act_col_time')"></span>
+                            <span x-text="activity.sortCol === 'time' ? (activity.sortDir === 'asc' ? ' ↑' : ' ↓') : ''"></span>
+                        </th>
+                        <th class="p-3.5 text-start" x-text="t('act_col_model')"></th>
+                        <th class="p-3.5 text-start" x-text="t('act_col_channel')"></th>
+                        <th class="p-3.5 text-start" x-text="t('act_col_client')"></th>
+                        <th class="p-3.5 text-start" x-text="t('act_col_mode')"></th>
+                        <th @click="sortActivity('prompt_tokens')" class="p-3.5 text-end cursor-pointer hover:text-white">
+                            <span x-text="t('in_tokens')"></span>
+                            <span x-text="activity.sortCol === 'prompt_tokens' ? (activity.sortDir === 'asc' ? ' ↑' : ' ↓') : ''"></span>
+                        </th>
+                        <th @click="sortActivity('completion_tokens')" class="p-3.5 text-end cursor-pointer hover:text-white">
+                            <span x-text="t('out_tokens')"></span>
+                            <span x-text="activity.sortCol === 'completion_tokens' ? (activity.sortDir === 'asc' ? ' ↑' : ' ↓') : ''"></span>
+                        </th>
+                        <th @click="sortActivity('latency_sec')" class="p-3.5 text-end cursor-pointer hover:text-white">
+                            <span x-text="t('ov_avg_latency')"></span>
+                            <span x-text="activity.sortCol === 'latency_sec' ? (activity.sortDir === 'asc' ? ' ↑' : ' ↓') : ''"></span>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-borderline text-zinc-300">
+                    <template x-for="(log, idx) in (activity.requestsData.items || [])" :key="idx + '-' + (log.request_id || log.time)">
+                        <tr @click="openTrace(log.request_id, { kind: 'request', ...log })" class="hover:bg-elevated/50 cursor-pointer transition-colors">
+                            <td class="p-3.5 text-zinc-400 tabular-nums whitespace-nowrap" x-text="log.time || '--'"></td>
+                            <td class="p-3.5 whitespace-nowrap">
+                                <button @click.stop="openModelDrawer(log.model)" class="text-semiblue hover:underline font-medium text-start truncate max-w-[180px] block" x-text="log.model"></button>
+                            </td>
+                            <td class="p-3.5 text-zinc-400 font-sans max-w-[180px] truncate" :title="log.channel" x-text="log.channel || '--'"></td>
+                            <td class="p-3.5 text-zinc-400 whitespace-nowrap" x-text="log.token_name || '--'"></td>
+                            <td class="p-3.5 whitespace-nowrap">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold" :class="log.cache_hit ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30' : (log.outcome === 'failover' ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30' : 'bg-semiblue/15 text-blue-300 border border-semiblue/30')" x-text="log.cache_hit ? 'CACHE' : (log.is_stream ? t('act_mode_stream') : t('act_mode_std'))"></span>
+                            </td>
+                            <td class="p-3.5 text-end tabular-nums whitespace-nowrap">
+                                <div class="inline-flex items-center gap-1.5 justify-end">
+                                    <span x-show="log.usage_estimated" class="text-amber-400 text-[10px]" title="Estimated Tokens">~</span>
+                                    <span x-text="formatNumber(log.prompt_tokens || 0)"></span>
+                                </div>
+                            </td>
+                            <td class="p-3.5 text-end tabular-nums whitespace-nowrap">
+                                <div class="inline-flex items-center gap-1.5 justify-end">
+                                    <span x-show="log.usage_estimated" class="text-amber-400 text-[10px]" title="Estimated Tokens">~</span>
+                                    <span x-text="formatNumber(log.completion_tokens || 0)"></span>
+                                    <span x-show="log.usage_estimated" class="px-1 py-0.2 bg-amber-500/20 text-amber-300 text-[9px] rounded" x-text="t('act_est_badge')"></span>
+                                </div>
+                            </td>
+                            <td class="p-3.5 text-end tabular-nums text-emerald-400 font-semibold whitespace-nowrap" x-text="formatLatency(log.latency_sec || 0)"></td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+        <div x-show="(activity.requestsData.items || []).length === 0" class="p-12 text-center text-zinc-500 font-mono text-xs" x-text="t('act_no_requests')"></div>
+
+        <!-- Pagination footer -->
+        <div class="px-6 py-4 bg-elevated/40 border-t border-borderline flex items-center justify-between text-xs font-mono">
+            <span class="text-zinc-400" x-text="`${t('page')} ${activity.requestsData.page || 1} ${t('of')} ${activity.requestsData.pages || 1}`"></span>
+            <div class="flex items-center gap-2">
+                <button @click="refreshActivity((activity.requestsData.page || 1) - 1)" :disabled="(activity.requestsData.page || 1) <= 1" class="px-3 py-1 rounded bg-surface border border-borderline text-zinc-300 disabled:opacity-40" x-text="t('prev')"></button>
+                <button @click="refreshActivity((activity.requestsData.page || 1) + 1)" :disabled="(activity.requestsData.page || 1) >= (activity.requestsData.pages || 1)" class="px-3 py-1 rounded bg-surface border border-borderline text-zinc-300 disabled:opacity-40" x-text="t('next')"></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Errors Table -->
+    <div x-show="activity.tab === 'errors'" class="bg-surface border border-borderline rounded-lg overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-start border-collapse font-mono text-xs">
+                <thead>
+                    <tr class="bg-elevated border-b border-borderline text-zinc-400 font-semibold whitespace-nowrap">
+                        <th class="p-3.5 text-start" x-text="t('act_col_time')"></th>
+                        <th class="p-3.5 text-start" x-text="t('act_col_model')"></th>
+                        <th class="p-3.5 text-start" x-text="t('act_col_channel')"></th>
+                        <th class="p-3.5 text-start" x-text="t('act_col_code')"></th>
+                        <th class="p-3.5 text-start" x-text="t('act_col_msg')"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-borderline text-zinc-300">
+                    <template x-for="(err, idx) in (activity.errorsData.items || [])" :key="err.id || idx">
+                        <tr @click="openTrace(err.request_id, { kind: 'error', ...err })" class="hover:bg-elevated/50 cursor-pointer transition-colors">
+                            <td class="p-3.5 text-zinc-400 tabular-nums whitespace-nowrap" x-text="err.time || '--'"></td>
+                            <td class="p-3.5 text-white font-medium whitespace-nowrap" x-text="err.model || '--'"></td>
+                            <td class="p-3.5 text-zinc-400 font-sans max-w-[180px] truncate" :title="err.channel" x-text="err.channel || '--'"></td>
+                            <td class="p-3.5 whitespace-nowrap">
+                                <span class="px-2 py-0.5 rounded font-bold" :class="Number(err.status_code) === 429 ? 'bg-amber-500/20 text-amber-300' : 'bg-red-500/20 text-red-300'" x-text="err.status_code || 500"></span>
+                            </td>
+                            <td class="p-3.5 text-zinc-400 max-w-[260px] truncate" :title="err.message" x-text="err.message || '--'"></td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+        <div x-show="(activity.errorsData.items || []).length === 0" class="p-12 text-center text-zinc-500 font-mono text-xs" x-text="t('act_no_errors')"></div>
+
+        <!-- Pagination footer -->
+        <div class="px-6 py-4 bg-elevated/40 border-t border-borderline flex items-center justify-between text-xs font-mono">
+            <span class="text-zinc-400" x-text="`${t('page')} ${activity.errorsData.page || 1} ${t('of')} ${activity.errorsData.pages || 1}`"></span>
+            <div class="flex items-center gap-2">
+                <button @click="refreshActivity((activity.errorsData.page || 1) - 1)" :disabled="(activity.errorsData.page || 1) <= 1" class="px-3 py-1 rounded bg-surface border border-borderline text-zinc-300 disabled:opacity-40" x-text="t('prev')"></button>
+                <button @click="refreshActivity((activity.errorsData.page || 1) + 1)" :disabled="(activity.errorsData.page || 1) >= (activity.errorsData.pages || 1)" class="px-3 py-1 rounded bg-surface border border-borderline text-zinc-300 disabled:opacity-40" x-text="t('next')"></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Routing Table -->
+    <div x-show="activity.tab === 'routing'" class="bg-surface border border-borderline rounded-lg overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-start border-collapse font-mono text-xs">
+                <thead>
+                    <tr class="bg-elevated border-b border-borderline text-zinc-400 font-semibold whitespace-nowrap">
+                        <th class="p-3.5 text-start" x-text="t('act_col_time')"></th>
+                        <th class="p-3.5 text-start" x-text="t('act_col_requested')"></th>
+                        <th class="p-3.5 text-start" x-text="t('act_col_resolved')"></th>
+                        <th class="p-3.5 text-start" x-text="t('act_col_reason')"></th>
+                        <th class="p-3.5 text-end" x-text="t('act_col_dec_ms')"></th>
+                        <th class="p-3.5 text-center" x-text="t('act_col_outcome')"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-borderline text-zinc-300">
+                    <template x-for="(rl, idx) in (activity.routingData.items || [])" :key="rl.id || idx">
+                        <tr @click="openTrace(rl.request_id, { kind: 'routing', ...rl })" class="hover:bg-elevated/50 cursor-pointer transition-colors">
+                            <td class="p-3.5 text-zinc-400 tabular-nums whitespace-nowrap" x-text="rl.time || '--'"></td>
+                            <td class="p-3.5 text-zinc-300 whitespace-nowrap" x-text="rl.requested || '--'"></td>
+                            <td class="p-3.5 text-white font-bold whitespace-nowrap">
+                                <span x-text="rl.resolved || '--'"></span>
+                                <span x-show="rl.final_model && rl.final_model !== rl.resolved" class="text-amber-300 ms-1" x-text="`-> ${rl.final_model}`"></span>
+                            </td>
+                            <td class="p-3.5 text-zinc-400 max-w-[200px] xl:max-w-[260px] truncate" :title="rl.reason" x-text="rl.reason || '--'"></td>
+                            <td class="p-3.5 text-end tabular-nums text-emerald-400 whitespace-nowrap" x-text="`${rl.decision_ms || 0}ms`"></td>
+                            <td class="p-3.5 text-center whitespace-nowrap">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase" :class="(rl.outcome === 'failover' || rl.failover_used) ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : (rl.outcome === 'error' || rl.outcome === 'all_failed' ? 'bg-red-500/20 text-red-300 border border-red-500/30' : (rl.outcome === 'cancelled' ? 'bg-zinc-500/20 text-zinc-300 border border-zinc-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'))" x-text="rl.outcome || 'direct'"></span>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+        <div x-show="(activity.routingData.items || []).length === 0" class="p-12 text-center text-zinc-500 font-mono text-xs" x-text="t('act_no_routing')"></div>
+
+        <!-- Pagination footer -->
+        <div class="px-6 py-4 bg-elevated/40 border-t border-borderline flex items-center justify-between text-xs font-mono">
+            <span class="text-zinc-400" x-text="`${t('page')} ${activity.routingData.page || 1} ${t('of')} ${activity.routingData.pages || 1}`"></span>
+            <div class="flex items-center gap-2">
+                <button @click="refreshActivity((activity.routingData.page || 1) - 1)" :disabled="(activity.routingData.page || 1) <= 1" class="px-3 py-1 rounded bg-surface border border-borderline text-zinc-300 disabled:opacity-40" x-text="t('prev')"></button>
+                <button @click="refreshActivity((activity.routingData.page || 1) + 1)" :disabled="(activity.routingData.page || 1) >= (activity.routingData.pages || 1)" class="px-3 py-1 rounded bg-surface border border-borderline text-zinc-300 disabled:opacity-40" x-text="t('next')"></button>
+            </div>
+        </div>
+    </div>
+</div>

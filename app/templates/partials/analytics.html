@@ -1,0 +1,225 @@
+<!-- ================= VIEW 6: ANALYTICS & COST SAVINGS ================= -->
+<div x-show="currentView === 'analytics'" class="space-y-6" x-cloak>
+    <!-- Header + Timeframe Selector -->
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between pb-4 border-b border-borderline gap-3">
+        <div>
+            <div class="flex items-center gap-2.5">
+                <h3 class="text-base font-semibold text-white" x-text="t('an_title')"></h3>
+                <span class="px-2 py-0.5 rounded bg-elevated border border-borderline text-[10px] font-mono text-zinc-400" x-text="t('win_local_day')"></span>
+            </div>
+            <p class="text-xs text-zinc-400 mt-0.5" x-text="t('an_sub')"></p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+            <div class="flex items-center gap-1 bg-surface border border-borderline rounded-md p-1">
+                <button @click="fetchUsage(1)" :class="analyticsState.days === 1 && !analyticsState.date ? 'bg-semiblue text-white font-medium' : 'text-zinc-400 hover:text-white'" class="px-3 py-1 rounded transition-colors" x-text="t('an_1d')"></button>
+                <button @click="fetchUsage(7)" :class="analyticsState.days === 7 && !analyticsState.date ? 'bg-semiblue text-white font-medium' : 'text-zinc-400 hover:text-white'" class="px-3 py-1 rounded transition-colors" x-text="t('an_7d')"></button>
+                <button @click="fetchUsage(30)" :class="analyticsState.days === 30 && !analyticsState.date ? 'bg-semiblue text-white font-medium' : 'text-zinc-400 hover:text-white'" class="px-3 py-1 rounded transition-colors" x-text="t('an_30d')"></button>
+            </div>
+            <div class="flex items-center gap-1 bg-surface border border-borderline rounded-md p-1">
+                <button @click="stepUsageDay(-1)" class="px-2 py-1 rounded text-zinc-300 hover:bg-elevated hover:text-white transition-colors" :title="t('an_prev_day')">◀</button>
+                <input type="date" x-model="analyticsState.date" @change="if (analyticsState.date) fetchUsageByDate(analyticsState.date)" :title="t('an_pick_day')" class="bg-transparent px-1.5 py-0.5 text-xs text-zinc-200 focus:outline-none [color-scheme:dark]">
+                <button @click="stepUsageDay(1)" class="px-2 py-1 rounded text-zinc-300 hover:bg-elevated hover:text-white transition-colors" :title="t('an_next_day')">▶</button>
+            </div>
+            <button @click="exportAnalyticsCsv()" class="px-3 py-1.5 rounded-md border border-borderline bg-surface hover:bg-elevated text-zinc-200 transition-colors" x-text="t('export_csv')"></button>
+        </div>
+    </div>
+
+    <!-- Specific Day Insights Banner -->
+    <template x-if="analyticsState.data?.selected_date || analyticsState.days === 1">
+        <div class="bg-surface border border-semiblue/30 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+            <div class="flex flex-wrap items-center gap-4">
+                <span class="text-[#54A9FF] font-semibold">
+                    <span x-text="t('an_day_focus')"></span>:
+                    <span x-text="analyticsState.data?.selected_date || todayDateStr()"></span>
+                </span>
+                <span class="text-zinc-400">
+                    <span x-text="t('an_peak_hour')"></span>:
+                    <strong class="text-zinc-200 tabular-nums" x-text="analyticsState.data?.summary?.peak_hour ? `${analyticsState.data.summary.peak_hour.hour} (${formatNumber(analyticsState.data.summary.peak_hour.requests)})` : '--'"></strong>
+                </span>
+                <span class="text-zinc-400">
+                    <span x-text="t('ov_success_rate')"></span>:
+                    <strong class="text-emerald-400 tabular-nums" x-text="`${analyticsState.data?.summary?.success_rate ?? 100}%`"></strong>
+                </span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button @click="goToActivityDate(analyticsState.data?.selected_date || todayDateStr())" class="px-2.5 py-1 rounded border border-semiblue/40 bg-semiblue/15 hover:bg-semiblue/25 text-[#54A9FF] transition-colors" x-text="t('an_view_day_activity')"></button>
+                <button x-show="analyticsState.data?.selected_date" @click="fetchUsage(7)" class="px-2.5 py-1 rounded border border-borderline bg-elevated hover:bg-borderline text-zinc-300 transition-colors" x-text="t('an_back_7d')"></button>
+            </div>
+        </div>
+    </template>
+
+    <!-- 4 KPI Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-surface border border-borderline rounded-lg p-5">
+            <div class="text-xs font-medium text-zinc-400 mb-2" x-text="t('an_total_reqs')"></div>
+            <div class="text-2xl font-semibold font-mono tabular-nums text-white" x-text="formatNumber(analyticsState.data?.summary?.total_requests || 0)">0</div>
+            <div class="mt-2.5 text-xs text-zinc-400 font-mono" x-text="`${t('ov_avg_latency')}: ${formatLatency(analyticsState.data?.summary?.avg_latency_sec || 0)}`"></div>
+        </div>
+
+        <div class="bg-surface border border-borderline rounded-lg p-5">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-medium text-zinc-400" x-text="t('an_total_tokens')"></span>
+                <span class="text-[11px] font-mono text-zinc-400 tabular-nums" x-text="`${formatNumber(analyticsState.data?.summary?.avg_tokens_per_req || 0)} ${t('an_avg_tok_req')}`"></span>
+            </div>
+            <div class="text-2xl font-semibold font-mono tabular-nums text-[#54A9FF]" x-text="formatNumber(analyticsState.data?.summary?.total_tokens || 0)">0</div>
+            <div class="mt-2.5 text-xs text-zinc-400 flex justify-between font-mono">
+                <span><span x-text="t('in_tokens')"></span>: <strong class="text-zinc-200 tabular-nums" x-text="formatNumber(analyticsState.data?.summary?.prompt_tokens || 0)"></strong></span>
+                <span><span x-text="t('out_tokens')"></span>: <strong class="text-zinc-200 tabular-nums" x-text="formatNumber(analyticsState.data?.summary?.completion_tokens || 0)"></strong></span>
+            </div>
+        </div>
+
+        <div class="bg-surface border border-borderline rounded-lg p-5">
+            <div class="text-xs font-medium text-zinc-400 mb-2" x-text="t('an_saved_usd')"></div>
+            <div class="text-2xl font-semibold font-mono tabular-nums text-emerald-400" x-text="`$${Number(analyticsState.data?.summary?.saved_usd || 0).toFixed(4)}`">$0.0000</div>
+            <div class="mt-2.5 text-xs text-zinc-400" x-text="t('an_saved_sub')"></div>
+        </div>
+
+        <div class="bg-surface border border-borderline rounded-lg p-5">
+            <div class="text-xs font-medium text-zinc-400 mb-2" x-text="t('an_router_decisions')"></div>
+            <div class="text-2xl font-semibold font-mono tabular-nums text-white" x-text="formatNumber(analyticsState.data?.smart_router_summary?.total_decisions || 0)">0</div>
+            <div class="mt-2.5 text-xs text-zinc-400 flex justify-between font-mono">
+                <span><span x-text="t('rt_failovers')"></span>: <strong class="text-amber-400 tabular-nums" x-text="analyticsState.data?.smart_router_summary?.failovers || 0"></strong></span>
+                <span x-text="`${analyticsState.data?.smart_router_summary?.avg_decision_ms || 0} ms`"></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Timeline + Usage by Provider -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-8 bg-surface border border-borderline rounded-lg p-6 space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-borderline">
+                <div>
+                    <h4 class="text-sm font-semibold text-white" x-text="t('an_timeline_title')"></h4>
+                    <p class="text-xs text-zinc-400 mt-0.5" x-text="analyticsState.data?.selected_date || t('an_timeline_sub')"></p>
+                </div>
+                <div class="flex items-center gap-1 text-[11px] font-mono bg-elevated border border-borderline rounded p-0.5">
+                    <button @click="analyticsState.chartMetric = 'requests'" :class="analyticsState.chartMetric === 'requests' ? 'bg-semiblue text-white' : 'text-zinc-400 hover:text-white'" class="px-2 py-0.5 rounded transition-colors" x-text="t('an_metric_reqs')"></button>
+                    <button @click="analyticsState.chartMetric = 'tokens'" :class="analyticsState.chartMetric === 'tokens' ? 'bg-semiblue text-white' : 'text-zinc-400 hover:text-white'" class="px-2 py-0.5 rounded transition-colors" x-text="t('an_metric_tokens')"></button>
+                </div>
+            </div>
+
+            <div class="h-36 flex items-end gap-2 pt-4 pb-2 border-b border-borderline/60 overflow-x-auto">
+                <template x-for="pt in (analyticsState.data?.timeline || [])" :key="pt.label">
+                    <div @click="if (pt.date) fetchUsageByDate(pt.date)" :class="pt.date ? 'cursor-pointer' : ''" class="flex-1 min-w-[26px] max-w-[44px] flex flex-col items-center gap-1 group">
+                        <span class="text-[10px] font-mono text-zinc-300 opacity-0 group-hover:opacity-100 transition-opacity tabular-nums" x-text="formatNumber(analyticsState.chartMetric === 'tokens' ? pt.tokens : pt.requests)"></span>
+                        <div class="w-full bg-semiblue/50 group-hover:bg-semiblue rounded-t transition-colors" :style="`height: ${calcAnalyticsBarHeight(pt)}px`"></div>
+                        <span class="text-[10px] font-mono text-zinc-500" x-text="pt.label"></span>
+                    </div>
+                </template>
+                <div x-show="!(analyticsState.data?.timeline || []).length" class="w-full h-full flex items-center justify-center text-xs text-zinc-500" x-text="t('no_data')"></div>
+            </div>
+        </div>
+
+        <div class="lg:col-span-4 bg-surface border border-borderline rounded-lg p-6 space-y-4">
+            <div class="pb-3 border-b border-borderline">
+                <h4 class="text-sm font-semibold text-white" x-text="t('an_by_provider')"></h4>
+            </div>
+            <div class="space-y-4">
+                <template x-for="p in (analyticsState.data?.by_provider || [])" :key="p.provider">
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between text-xs font-mono">
+                            <button @click="switchView('providers', { provider: p.provider })" class="text-zinc-200 hover:text-[#54A9FF] font-sans font-medium transition-colors text-start" x-text="p.provider"></button>
+                            <span class="text-zinc-400 tabular-nums" x-text="`${formatNumber(p.requests)} · $${Number(p.saved_usd || 0).toFixed(3)}`"></span>
+                        </div>
+                        <div class="w-full bg-elevated rounded-sm h-1.5 overflow-hidden">
+                            <div class="bg-semiblue h-1.5" :style="`width: ${calcPercent(p.requests, analyticsState.data?.summary?.total_requests || 1)}%`"></div>
+                        </div>
+                    </div>
+                </template>
+                <div x-show="!(analyticsState.data?.by_provider || []).length" class="py-8 text-center text-xs text-zinc-500" x-text="t('no_data')"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Usage By Model Table -->
+    <div class="bg-surface border border-borderline rounded-lg overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-borderline flex items-center justify-between">
+            <h4 class="text-sm font-semibold text-white" x-text="t('an_by_model')"></h4>
+            <span class="text-xs font-mono text-zinc-400 tabular-nums" x-text="sortedAnalyticsModels().length"></span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-xs text-start whitespace-nowrap">
+                <thead>
+                    <tr class="bg-elevated border-b border-borderline text-zinc-300 font-semibold select-none">
+                        <th class="py-3 px-4 text-start" x-text="t('mod_col_model')"></th>
+                        <th class="py-3 px-4 text-start" x-text="t('mod_col_prov')"></th>
+                        <th @click="sortAnalyticsModels('requests')" class="py-3 px-4 text-end cursor-pointer hover:text-white">
+                            <span x-text="t('an_total_reqs')"></span>
+                            <span x-show="analyticsState.sortCol === 'requests'" x-text="analyticsState.sortDir === 'asc' ? ' ▲' : ' ▼'"></span>
+                        </th>
+                        <th @click="sortAnalyticsModels('prompt_tokens')" class="py-3 px-4 text-end cursor-pointer hover:text-white">
+                            <span x-text="t('in_tokens')"></span>
+                            <span x-show="analyticsState.sortCol === 'prompt_tokens'" x-text="analyticsState.sortDir === 'asc' ? ' ▲' : ' ▼'"></span>
+                        </th>
+                        <th @click="sortAnalyticsModels('completion_tokens')" class="py-3 px-4 text-end cursor-pointer hover:text-white">
+                            <span x-text="t('out_tokens')"></span>
+                            <span x-show="analyticsState.sortCol === 'completion_tokens'" x-text="analyticsState.sortDir === 'asc' ? ' ▲' : ' ▼'"></span>
+                        </th>
+                        <th @click="sortAnalyticsModels('avg_latency_sec')" class="py-3 px-4 text-end cursor-pointer hover:text-white">
+                            <span x-text="t('ov_avg_latency')"></span>
+                            <span x-show="analyticsState.sortCol === 'avg_latency_sec'" x-text="analyticsState.sortDir === 'asc' ? ' ▲' : ' ▼'"></span>
+                        </th>
+                        <th @click="sortAnalyticsModels('saved_usd')" class="py-3 px-4 text-end cursor-pointer hover:text-white">
+                            <span x-text="t('an_col_saved')"></span>
+                            <span x-show="analyticsState.sortCol === 'saved_usd'" x-text="analyticsState.sortDir === 'asc' ? ' ▲' : ' ▼'"></span>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-borderline/70 font-mono">
+                    <template x-for="row in sortedAnalyticsModels()" :key="row.model">
+                        <tr class="hover:bg-elevated/50 transition-colors">
+                            <td class="py-3 px-4 text-start">
+                                <button @click="openModelDrawer(row.model)" class="text-white hover:text-[#54A9FF] font-medium transition-colors" x-text="row.model"></button>
+                            </td>
+                            <td class="py-3 px-4 text-start font-sans text-zinc-300" x-text="row.provider"></td>
+                            <td class="py-3 px-4 text-end tabular-nums text-white font-medium" x-text="formatNumber(row.requests)"></td>
+                            <td class="py-3 px-4 text-end tabular-nums text-zinc-300" x-text="formatNumber(row.prompt_tokens)"></td>
+                            <td class="py-3 px-4 text-end tabular-nums text-blue-400" x-text="formatNumber(row.completion_tokens)"></td>
+                            <td class="py-3 px-4 text-end tabular-nums text-zinc-300" x-text="formatLatency(row.avg_latency_sec)"></td>
+                            <td class="py-3 px-4 text-end tabular-nums text-emerald-400 font-medium" x-text="`$${Number(row.saved_usd || 0).toFixed(4)}`"></td>
+                        </tr>
+                    </template>
+                    <tr x-show="sortedAnalyticsModels().length === 0">
+                        <td colspan="7" class="py-8 text-center text-xs text-zinc-500 font-sans" x-text="t('no_data')"></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Usage By Channel Table -->
+    <div class="bg-surface border border-borderline rounded-lg overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-borderline flex items-center justify-between">
+            <h4 class="text-sm font-semibold text-white" x-text="t('an_by_channel')"></h4>
+            <span class="text-xs font-mono text-zinc-400 tabular-nums" x-text="(analyticsState.data?.by_channel || []).length"></span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-xs text-start whitespace-nowrap">
+                <thead>
+                    <tr class="bg-elevated border-b border-borderline text-zinc-300 font-semibold">
+                        <th class="py-3 px-4 text-start" x-text="t('act_col_channel')"></th>
+                        <th class="py-3 px-4 text-start" x-text="t('mod_col_prov')"></th>
+                        <th class="py-3 px-4 text-end" x-text="t('an_total_reqs')"></th>
+                        <th class="py-3 px-4 text-end" x-text="t('act_sum_tokens')"></th>
+                        <th class="py-3 px-4 text-end" x-text="t('ov_avg_latency')"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-borderline/70 font-mono">
+                    <template x-for="ch in (analyticsState.data?.by_channel || [])" :key="ch.channel">
+                        <tr class="hover:bg-elevated/50 transition-colors">
+                            <td class="py-2.5 px-4 font-sans text-zinc-100 font-medium" x-text="ch.channel"></td>
+                            <td class="py-2.5 px-4 font-sans text-zinc-300" x-text="ch.provider"></td>
+                            <td class="py-2.5 px-4 text-end tabular-nums text-white font-medium" x-text="formatNumber(ch.requests)"></td>
+                            <td class="py-2.5 px-4 text-end tabular-nums text-blue-400" x-text="formatNumber(ch.total_tokens)"></td>
+                            <td class="py-2.5 px-4 text-end tabular-nums text-zinc-300" x-text="formatLatency(ch.avg_latency_sec)"></td>
+                        </tr>
+                    </template>
+                    <tr x-show="!(analyticsState.data?.by_channel || []).length">
+                        <td colspan="5" class="py-8 text-center text-xs text-zinc-500 font-sans" x-text="t('no_data')"></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
