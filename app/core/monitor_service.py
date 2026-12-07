@@ -43,7 +43,7 @@ def get_live_monitor() -> dict:
             ch_cml_map.setdefault(cid_l, []).append((mid_l, rpm_l, rpd_l))
 
         last_req_rows = cur.execute(
-            """SELECT l.channel_id, l.model_name, COALESCE(NULLIF(l.token_name, ''), 'sk-madad'),
+            """SELECT l.channel_id, l.model_name, COALESCE(NULLIF(l.token_name, ''), 'anonymous'),
                       l.use_time, l.prompt_tokens + l.completion_tokens, l.is_stream, l.created_at
                FROM logs l
                INNER JOIN (
@@ -53,7 +53,7 @@ def get_live_monitor() -> dict:
         last_req_map = {
             r[0]: {
                 "model": r[1] or "--",
-                "user": r[2] or "sk-madad",
+                "user": r[2] or "anonymous",
                 "latency_sec": round(r[3] or 0.0, 2),
                 "tokens": r[4] or 0,
                 "is_stream": bool(r[5]),
@@ -86,7 +86,7 @@ def get_live_monitor() -> dict:
         req_feed = cur.execute(
             """SELECT l.created_at, datetime(l.created_at, 'unixepoch', 'localtime'),
                       COALESCE(NULLIF(l.channel_name, ''), c.name, '--'),
-                      l.model_name, COALESCE(NULLIF(l.token_name, ''), 'sk-madad'),
+                      l.model_name, COALESCE(NULLIF(l.token_name, ''), 'anonymous'),
                       l.use_time, l.prompt_tokens + l.completion_tokens, l.is_stream
                FROM logs l LEFT JOIN channels c ON l.channel_id = c.id
                ORDER BY l.id DESC LIMIT 10"""
@@ -100,7 +100,7 @@ def get_live_monitor() -> dict:
         ).fetchall()
 
         users_rows = cur.execute(
-            """SELECT COALESCE(NULLIF(token_name, ''), 'sk-madad') AS uname,
+            """SELECT COALESCE(NULLIF(token_name, ''), 'anonymous') AS uname,
                       COUNT(*) AS reqs,
                       COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS toks,
                       MAX(created_at) AS last_ts

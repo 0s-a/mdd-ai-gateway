@@ -1206,6 +1206,12 @@ function controlPlane(initialView = 'channels') {
             navigator.clipboard?.writeText(JSON.stringify(this.selectedLog, null, 2))
                 .then(() => this.showToast(this.t('toast_copied_json')));
         },
+        loadRequestTrace(reqId) {
+            if (!reqId) return;
+            fetch(`/api/trace/${encodeURIComponent(reqId)}`)
+                .then(r => r.json())
+                .then(d => { this.selectedLog = { kind: 'trace', ...d }; });
+        },
         todayDateStr() {
             const d = new Date();
             const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -1446,7 +1452,8 @@ function controlPlane(initialView = 'channels') {
                 });
         },
         pruneLogs() {
-            fetch('/api/system/prune-logs?days=30', { method: 'POST' })
+            const days = this.settingsForm.log_retention_days || 30;
+            fetch(`/api/system/prune-logs?days=${encodeURIComponent(days)}`, { method: 'POST' })
                 .then(r => r.json())
                 .then(d => {
                     this.fetchMetrics();

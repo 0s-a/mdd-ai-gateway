@@ -273,7 +273,11 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
                        l.prompt_tokens,
                        l.completion_tokens,
                        l.use_time,
-                       l.is_stream
+                       l.is_stream,
+                       COALESCE(l.request_id, ''),
+                       COALESCE(l.cache_hit, 0),
+                       COALESCE(l.usage_estimated, 0),
+                       l.ttft_ms
                 FROM logs l
                 LEFT JOIN channels c ON l.channel_id = c.id
                 ORDER BY l.id DESC
@@ -290,6 +294,10 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
                     "total_tokens": l[4] + l[5],
                     "latency_sec": round(l[6], 2),
                     "is_stream": bool(l[7]),
+                    "request_id": l[8],
+                    "cache_hit": bool(l[9]),
+                    "usage_estimated": bool(l[10]),
+                    "ttft_ms": round(float(l[11]), 1) if l[11] is not None else None,
                 })
 
             # Saved USD today
@@ -552,7 +560,10 @@ def get_usage_analytics(days: int = 7, date_str: str | None = None) -> dict:
                 r_where, r_params = "ts >= ?", (int(time.time()) - (days * 86400),)
 
             tot_d = cur.execute(f"SELECT COUNT(*) FROM routing_log WHERE {r_where}", r_params).fetchone()[0]
-            fo_d = cur.execute(f"SELECT COUNT(*) FROM routing_log WHERE {r_where} AND outcome='failover'", r_params).fetchone()[0]
+            fo_d = cur.execute(
+                f"SELECT COUNT(*) FROM routing_log WHERE {r_where} AND (failover_used = 1 OR outcome = 'failover')",
+                r_params,
+            ).fetchone()[0]
             avg_d = cur.execute(f"SELECT AVG(decision_ms) FROM routing_log WHERE {r_where}", r_params).fetchone()[0]
             top_r = cur.execute(
                 f"SELECT resolved, COUNT(*) as cnt FROM routing_log WHERE {r_where} GROUP BY resolved ORDER BY cnt DESC LIMIT 6",

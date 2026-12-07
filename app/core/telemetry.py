@@ -18,6 +18,7 @@ from app.core.logs_query import (
     get_errors_paginated,
     get_logs_paginated,
     get_recent_errors,
+    get_request_trace,
     get_routing_logs,
 )
 from app.core.monitor_service import get_live_monitor
@@ -35,6 +36,7 @@ __all__ = [
     "get_model_detail",
     "get_provider_detail",
     "get_recent_errors",
+    "get_request_trace",
     "get_routing_logs",
     "get_usage_analytics",
     "test_model_chat",

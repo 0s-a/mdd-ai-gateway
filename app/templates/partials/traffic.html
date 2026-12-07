@@ -20,6 +20,7 @@
                 <option value="all" x-text="t('tr_mode_all')"></option>
                 <option value="stream" x-text="t('tr_mode_stream')"></option>
                 <option value="standard" x-text="t('tr_mode_std')"></option>
+                <option value="cache">Cache HIT</option>
             </select>
 
             <select x-model="errorCodeFilter" @change="fetchErrors(1)" x-show="trafficFilter === 'errors'" class="bg-surface border border-borderline rounded-md px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
@@ -123,9 +124,9 @@
                     <template x-for="(log, idx) in filteredLogs()" :key="idx + log.time + log.model">
                         <tr @click="selectedLog = { kind: 'traffic', ...log }" class="hover:bg-elevated/50 cursor-pointer transition-colors">
                             <td class="py-2.5 px-4 text-center tabular-nums">
-                                <span class="inline-flex items-center gap-1.5 text-zinc-200 font-medium">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                                    <span>200</span>
+                                <span class="inline-flex items-center gap-1.5 font-medium" :class="log.cache_hit ? 'text-sky-300' : 'text-zinc-200'">
+                                    <span class="w-1.5 h-1.5 rounded-full" :class="log.cache_hit ? 'bg-sky-400' : 'bg-emerald-400'"></span>
+                                    <span x-text="log.cache_hit ? 'CACHE' : (log.status_code || 200)"></span>
                                 </span>
                             </td>
                             <td class="py-2.5 px-4 text-zinc-400 text-start tabular-nums" :title="log.time" x-text="log.time"></td>
@@ -134,10 +135,13 @@
                             </td>
                             <td class="py-2.5 px-4 text-zinc-300 font-sans text-start" x-text="log.channel"></td>
                             <td class="py-2.5 px-4 text-zinc-400 text-xs text-start" x-text="log.token_name || '--'"></td>
-                            <td class="py-2.5 px-4 text-end tabular-nums" :class="log.prompt_tokens > 0 ? 'text-zinc-300' : 'text-zinc-500'" x-text="formatNumber(log.prompt_tokens)"></td>
-                            <td class="py-2.5 px-4 text-end font-medium tabular-nums" :class="log.completion_tokens > 0 ? 'text-blue-400' : 'text-zinc-500'" x-text="formatNumber(log.completion_tokens)"></td>
+                            <td class="py-2.5 px-4 text-end tabular-nums" :class="log.prompt_tokens > 0 ? 'text-zinc-300' : 'text-zinc-500'" x-text="`${log.usage_estimated ? '~' : ''}${formatNumber(log.prompt_tokens)}`"></td>
+                            <td class="py-2.5 px-4 text-end font-medium tabular-nums" :class="log.completion_tokens > 0 ? 'text-blue-400' : 'text-zinc-500'" x-text="`${log.usage_estimated ? '~' : ''}${formatNumber(log.completion_tokens)}`"></td>
                             <td class="py-2.5 px-4 text-end font-medium tabular-nums" :class="log.latency_sec <= 1.5 ? 'text-emerald-400' : (log.latency_sec <= 4 ? 'text-amber-400' : 'text-red-400')" x-text="formatLatency(log.latency_sec)"></td>
-                            <td class="py-2.5 px-4 text-center text-zinc-400 font-sans text-xs" x-text="log.is_stream ? t('tr_mode_stream') : t('tr_mode_std')"></td>
+                            <td class="py-2.5 px-4 text-center text-zinc-400 font-sans text-xs">
+                                <span x-text="log.cache_hit ? 'Cache' : (log.is_stream ? t('tr_mode_stream') : t('tr_mode_std'))"></span>
+                                <span x-show="log.usage_estimated" class="ms-1 text-[10px] font-mono text-amber-300" title="Estimated tokens">EST</span>
+                            </td>
                         </tr>
                     </template>
                     <template x-if="!filteredLogs().length">
@@ -217,6 +221,7 @@
                     <h4 class="text-sm font-semibold text-white font-mono" x-text="selectedLog?.kind === 'error' ? `Error ${selectedLog?.status_code || ''}` : `HTTP 200 · ${selectedLog?.model || ''}`"></h4>
                 </div>
                 <div class="flex items-center gap-2">
+                    <button x-show="selectedLog?.request_id" @click="loadRequestTrace(selectedLog.request_id)" class="px-2.5 py-1 rounded border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 text-xs font-mono text-sky-300">Trace</button>
                     <button @click="copySelectedLog()" class="px-2.5 py-1 rounded border border-borderline bg-elevated hover:bg-[#313440] text-xs font-mono text-zinc-200" x-text="t('tr_copy_json')"></button>
                     <button @click="selectedLog = null" class="text-zinc-400 hover:text-white text-sm px-2">✕</button>
                 </div>

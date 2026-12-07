@@ -21,6 +21,7 @@ from app.core import (
     registry,
     settings_store,
     smart_router,
+    telemetry_writer,
 )
 from app.core.database import _extract_owner_label, db_connection, init_db
 from app.core.telemetry import (
@@ -30,6 +31,7 @@ from app.core.telemetry import (
     get_logs_paginated,
     get_model_detail,
     get_provider_detail,
+    get_request_trace,
     get_routing_logs,
     get_usage_analytics,
     test_model_chat,
@@ -493,14 +495,17 @@ async def api_quotas_reset_state(request: Request):
     return JSONResponse({"status": "reset", "cleared": cleared})
 
 
+@router.get("/trace/{request_id}")
+async def api_request_trace(request_id: str):
+    """Returns correlated routing decision, upstream errors, and final request log for a request_id."""
+    return JSONResponse(get_request_trace(request_id))
+
+
 @router.post("/system/prune-logs")
 async def api_prune_logs(days: int = 30):
-    cutoff = int(time.time()) - (max(1, days) * 86400)
-    with db_connection() as conn:
-        cur = conn.execute("DELETE FROM logs WHERE created_at < ?", (cutoff,))
-        deleted = cur.rowcount
-        conn.commit()
-    return JSONResponse({"status": "pruned", "deleted_rows": deleted})
+    err_days = min(max(1, days), int(settings_store.get_setting("error_retention_days") or 14))
+    stats = telemetry_writer.prune_old_records(log_days=days, error_days=err_days)
+    return JSONResponse({"status": "pruned", **stats})
 
 
 @router.delete("/errors")

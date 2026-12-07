@@ -1,5 +1,5 @@
 """
-Paginated & Filtered Logs, Errors, and Smart-Router Decision Queries
+Paginated & Filtered Logs, Errors, Smart-Router Decision Queries, and Request Tracing
 backed by mdd_gateway.db (`channels`, `models_catalog`, `logs`, `error_logs`, `routing_log`).
 """
 
@@ -39,18 +39,22 @@ def get_recent_errors(limit: int = 15) -> list[dict]:
                 """SELECT datetime(created_at, 'unixepoch', 'localtime'),
                           COALESCE(channel_name, '--'),
                           status_code,
-                          message
+                          message,
+                          COALESCE(request_id, ''),
+                          COALESCE(error_class, '')
                    FROM error_logs
                    ORDER BY id DESC
                    LIMIT ?""",
                 (limit,),
             ).fetchall()
-        for ts_str, ch_name, code, msg in rows:
+        for ts_str, ch_name, code, msg, req_id, err_cls in rows:
             errors.append({
                 "time": ts_str,
                 "channel": ch_name,
                 "status_code": str(code),
                 "message": msg,
+                "request_id": req_id,
+                "error_class": err_cls,
             })
     except Exception:
         pass
@@ -82,6 +86,8 @@ def get_logs_paginated(
         where_parts.append("l.is_stream = 1")
     elif mode == "standard":
         where_parts.append("l.is_stream = 0")
+    elif mode == "cache":
+        where_parts.append("l.cache_hit = 1")
 
     if date_str:
         try:
@@ -95,9 +101,11 @@ def get_logs_paginated(
     if q and q.strip():
         like = f"%{q.strip().lower()}%"
         where_parts.append(
-            "(LOWER(l.model_name) LIKE ? OR LOWER(COALESCE(l.channel_name, c.name, '')) LIKE ? OR LOWER(COALESCE(l.token_name, '')) LIKE ?)"
+            "(LOWER(l.model_name) LIKE ? OR LOWER(COALESCE(l.requested_model, '')) LIKE ? "
+            "OR LOWER(COALESCE(l.channel_name, c.name, '')) LIKE ? OR LOWER(COALESCE(l.token_name, '')) LIKE ? "
+            "OR LOWER(COALESCE(l.request_id, '')) LIKE ?)"
         )
-        params.extend([like, like, like])
+        params.extend([like, like, like, like, like])
 
     where_sql = " AND ".join(where_parts)
 
@@ -120,7 +128,14 @@ def get_logs_paginated(
                        l.prompt_tokens,
                        l.completion_tokens,
                        l.use_time,
-                       l.is_stream
+                       l.is_stream,
+                       COALESCE(l.request_id, ''),
+                       COALESCE(l.requested_model, ''),
+                       l.ttft_ms,
+                       COALESCE(l.status_code, 200),
+                       COALESCE(l.cache_hit, 0),
+                       COALESCE(l.usage_estimated, 0),
+                       COALESCE(l.outcome, 'ok')
                 FROM logs l
                 LEFT JOIN channels c ON l.channel_id = c.id
                 LEFT JOIN models_catalog mc ON mc.model_id = l.model_name
@@ -141,6 +156,13 @@ def get_logs_paginated(
             "total_tokens": r[4] + r[5],
             "latency_sec": round(r[6], 2),
             "is_stream": bool(r[7]),
+            "request_id": r[8],
+            "requested_model": r[9] or (r[1] or "--"),
+            "ttft_ms": round(float(r[10]), 1) if r[10] is not None else None,
+            "status_code": int(r[11] or 200),
+            "cache_hit": bool(r[12]),
+            "usage_estimated": bool(r[13]),
+            "outcome": r[14] or "ok",
         }
         for r in rows
     ]
@@ -193,9 +215,11 @@ def get_errors_paginated(
     if q and q.strip():
         like = f"%{q.strip().lower()}%"
         where_parts.append(
-            "(LOWER(COALESCE(e.model_name, '')) LIKE ? OR LOWER(COALESCE(e.channel_name, '')) LIKE ? OR LOWER(e.message) LIKE ? OR CAST(e.status_code AS TEXT) LIKE ?)"
+            "(LOWER(COALESCE(e.model_name, '')) LIKE ? OR LOWER(COALESCE(e.channel_name, '')) LIKE ? "
+            "OR LOWER(e.message) LIKE ? OR CAST(e.status_code AS TEXT) LIKE ? "
+            "OR LOWER(COALESCE(e.request_id, '')) LIKE ? OR LOWER(COALESCE(e.error_class, '')) LIKE ?)"
         )
-        params.extend([like, like, like, like])
+        params.extend([like, like, like, like, like, like])
 
     where_sql = " AND ".join(where_parts)
 
@@ -217,7 +241,9 @@ def get_errors_paginated(
                        COALESCE(NULLIF(e.model_name, ''), '--'),
                        COALESCE(NULLIF(e.channel_name, ''), '--'),
                        e.status_code,
-                       e.message
+                       e.message,
+                       COALESCE(e.request_id, ''),
+                       COALESCE(e.error_class, '')
                 FROM error_logs e
                 WHERE {where_sql}
                 ORDER BY e.id DESC
@@ -233,6 +259,8 @@ def get_errors_paginated(
             "channel": r[3],
             "status_code": r[4],
             "message": r[5] or "--",
+            "request_id": r[6],
+            "error_class": r[7],
         }
         for r in rows
     ]
@@ -260,14 +288,17 @@ def get_routing_logs(limit: int = 50, outcome: str = "all", q: str = "") -> dict
     params: list = []
 
     if outcome == "failover":
-        where_parts.append("outcome = 'failover'")
+        where_parts.append("(failover_used = 1 OR outcome = 'failover')")
     elif outcome == "direct":
-        where_parts.append("outcome != 'failover'")
+        where_parts.append("(COALESCE(failover_used, 0) = 0 AND outcome != 'failover')")
 
     if q and q.strip():
         like = f"%{q.strip().lower()}%"
-        where_parts.append("(LOWER(requested) LIKE ? OR LOWER(resolved) LIKE ? OR LOWER(reason) LIKE ?)")
-        params.extend([like, like, like])
+        where_parts.append(
+            "(LOWER(requested) LIKE ? OR LOWER(resolved) LIKE ? OR LOWER(reason) LIKE ? "
+            "OR LOWER(COALESCE(request_id, '')) LIKE ? OR LOWER(COALESCE(final_model, '')) LIKE ?)"
+        )
+        params.extend([like, like, like, like, like])
 
     where_sql = " AND ".join(where_parts)
     with db_connection() as conn:
@@ -280,7 +311,10 @@ def get_routing_logs(limit: int = 50, outcome: str = "all", q: str = "") -> dict
                        COALESCE(est_tokens, 0),
                        COALESCE(has_tools, 0),
                        COALESCE(decision_ms, 0),
-                       COALESCE(outcome, 'direct')
+                       COALESCE(outcome, 'direct'),
+                       COALESCE(request_id, ''),
+                       COALESCE(failover_used, 0),
+                       COALESCE(NULLIF(final_model, ''), resolved)
                 FROM routing_log
                 WHERE {where_sql}
                 ORDER BY id DESC
@@ -300,7 +334,114 @@ def get_routing_logs(limit: int = 50, outcome: str = "all", q: str = "") -> dict
                 "has_tools": bool(r[6]),
                 "decision_ms": round(r[7], 2),
                 "outcome": r[8],
+                "request_id": r[9],
+                "failover_used": bool(r[10]),
+                "final_model": r[11],
             }
             for r in rows
         ]
+    }
+
+
+def get_request_trace(request_id: str) -> dict:
+    """Returns full chronological routing, upstream error, and final outcome trace for one request_id."""
+    rid = (request_id or "").strip()
+    if not rid:
+        return {"request_id": "", "found": False, "routing": [], "errors": [], "requests": []}
+
+    with db_connection() as conn:
+        cur = conn.cursor()
+        routing_rows = cur.execute(
+            """SELECT id, datetime(ts, 'unixepoch', 'localtime'), requested, resolved,
+                      COALESCE(NULLIF(final_model, ''), resolved), reason,
+                      COALESCE(est_tokens, 0), COALESCE(has_tools, 0),
+                      COALESCE(decision_ms, 0), COALESCE(outcome, 'pending'),
+                      COALESCE(failover_used, 0)
+               FROM routing_log
+               WHERE request_id = ?
+               ORDER BY id ASC""",
+            (rid,),
+        ).fetchall()
+        error_rows = cur.execute(
+            """SELECT id, datetime(created_at, 'unixepoch', 'localtime'),
+                      COALESCE(NULLIF(channel_name, ''), '--'),
+                      COALESCE(NULLIF(model_name, ''), '--'),
+                      status_code, COALESCE(error_class, ''), message
+               FROM error_logs
+               WHERE request_id = ?
+               ORDER BY id ASC""",
+            (rid,),
+        ).fetchall()
+        req_rows = cur.execute(
+            """SELECT l.id, datetime(l.created_at, 'unixepoch', 'localtime'),
+                      COALESCE(NULLIF(l.requested_model, ''), l.model_name),
+                      l.model_name,
+                      COALESCE(NULLIF(l.channel_name, ''), c.name, '--'),
+                      COALESCE(NULLIF(l.token_name, ''), 'anonymous'),
+                      l.prompt_tokens, l.completion_tokens, l.use_time,
+                      l.is_stream, l.ttft_ms, COALESCE(l.status_code, 200),
+                      COALESCE(l.cache_hit, 0), COALESCE(l.usage_estimated, 0),
+                      COALESCE(l.outcome, 'ok')
+               FROM logs l
+               LEFT JOIN channels c ON l.channel_id = c.id
+               WHERE l.request_id = ?
+               ORDER BY l.id ASC""",
+            (rid,),
+        ).fetchall()
+
+    routing = [
+        {
+            "id": r[0],
+            "time": r[1],
+            "requested": r[2],
+            "resolved": r[3],
+            "final_model": r[4],
+            "reason": r[5],
+            "est_tokens": r[6],
+            "has_tools": bool(r[7]),
+            "decision_ms": round(r[8], 2),
+            "outcome": r[9],
+            "failover_used": bool(r[10]),
+        }
+        for r in routing_rows
+    ]
+    errors = [
+        {
+            "id": r[0],
+            "time": r[1],
+            "channel": r[2],
+            "model": r[3],
+            "status_code": r[4],
+            "error_class": r[5],
+            "message": r[6],
+        }
+        for r in error_rows
+    ]
+    requests = [
+        {
+            "id": r[0],
+            "time": r[1],
+            "requested_model": r[2],
+            "model": r[3],
+            "channel": r[4],
+            "token_name": r[5],
+            "prompt_tokens": r[6],
+            "completion_tokens": r[7],
+            "total_tokens": r[6] + r[7],
+            "latency_sec": round(r[8], 3),
+            "is_stream": bool(r[9]),
+            "ttft_ms": round(float(r[10]), 1) if r[10] is not None else None,
+            "status_code": int(r[11] or 200),
+            "cache_hit": bool(r[12]),
+            "usage_estimated": bool(r[13]),
+            "outcome": r[14],
+        }
+        for r in req_rows
+    ]
+    return {
+        "request_id": rid,
+        "found": bool(routing or errors or requests),
+        "routing": routing,
+        "errors": errors,
+        "requests": requests,
     }

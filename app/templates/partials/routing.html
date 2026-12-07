@@ -136,11 +136,16 @@
                             <td class="py-2.5 px-4 text-zinc-300" x-text="rl.requested"></td>
                             <td class="py-2.5 px-4 font-medium">
                                 <button @click="openModelDetail(rl.resolved)" class="text-white hover:text-[#54A9FF] transition-colors" x-text="rl.resolved"></button>
+                                <template x-if="rl.final_model && rl.final_model !== rl.resolved">
+                                    <span class="text-amber-300 ms-1" x-text="`→ ${rl.final_model}`"></span>
+                                </template>
                             </td>
                             <td class="py-2.5 px-4 text-zinc-400 text-xs max-w-[320px] truncate" :title="rl.reason" x-text="rl.reason"></td>
                             <td class="py-2.5 px-4 text-end tabular-nums text-semiblue" x-text="`${rl.decision_ms} ms`"></td>
                             <td class="py-2.5 px-4 text-center">
-                                <span class="text-xs px-2 py-0.5 rounded font-medium" :class="rl.outcome === 'failover' ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/15 text-emerald-300'" x-text="rl.outcome"></span>
+                                <span class="text-xs px-2 py-0.5 rounded font-medium"
+                                      :class="(rl.outcome === 'failover' || rl.failover_used) ? 'bg-amber-500/15 text-amber-300' : ((rl.outcome === 'error' || rl.outcome === 'all_failed') ? 'bg-red-500/15 text-red-300' : (rl.outcome === 'cancelled' ? 'bg-zinc-500/20 text-zinc-300' : 'bg-emerald-500/15 text-emerald-300'))"
+                                      x-text="rl.outcome"></span>
                             </td>
                         </tr>
                     </template>
