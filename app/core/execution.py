@@ -136,8 +136,13 @@ async def execute_non_stream_attempt(
     if should_retry_status(status):
         key_rotator.release_channel_quota(lease_id)
         adaptive_engine.release_channel(channel["id"], model_id, status)
-        err_cls = providers.classify_upstream_error(channel.get("type", 0), status, body).get(
-            "error_class", "UPSTREAM_ERROR"
+        err_cls = (
+            "TIMEOUT"
+            if status == 504
+            else (
+                providers.classify_upstream_error(channel.get("type", 0), status, body).get("error_class")
+                or "UPSTREAM_ERROR"
+            )
         )
         if log_error:
             await telemetry_writer.record_error_log_async(

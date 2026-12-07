@@ -375,6 +375,147 @@ class TestPhase1AsyncReliability(unittest.IsolatedAsyncioTestCase):
         failover_mock.assert_not_called()
         self.assertEqual(adaptive_engine.get_adaptive_snapshot()["aimd_channels"][99201]["in_flight"], 0)
 
+    async def test_10_concurrent_503_504_hedged_failure_fails_over_early_and_clears_sticky(self):
+        ch1 = {"id": 99201, "name": "gem-1", "type": 24}
+        ch2 = {"id": 99202, "name": "gem-2", "type": 24}
+        ch3 = {"id": 99203, "name": "gem-3", "type": 24}
+        ch_fb = {"id": 99204, "name": "gem-fb", "type": 24}
+
+        race_504 = {
+            "ok": False,
+            "status": 504,
+            "err_body": b"ReadTimeout",
+            "headers": {},
+            "ch": ch1,
+            "failures": [
+                {"ok": False, "status": 504, "err_body": b"ReadTimeout", "headers": {}, "ch": ch1},
+                {"ok": False, "status": 503, "err_body": b"Overloaded", "headers": {}, "ch": ch2},
+            ],
+        }
+        fb_stream = _FakeStreamResponse(
+            200,
+            chunks=[
+                b'data: {"id":"1","choices":[{"delta":{"content":"ok"}}]}\n\n',
+                b"data: [DONE]\n\n",
+            ],
+        )
+
+        err_log = MagicMock()
+        inv_sticky = MagicMock()
+
+        def _channels_for(model, **kwargs):
+            return [ch1, ch2, ch3] if model == "gemini-3.6-flash" else [ch_fb]
+
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            for p in (
+                patch.object(v1, "_authenticate_client_token", return_value=(True, "tok", "")),
+                patch.object(v1.settings_store, "get_setting", return_value=False),
+                patch.object(v1.session_engine, "derive_session_id", return_value="sess-5"),
+                patch.object(v1.session_engine, "get_session_turn_count", return_value=2),
+                patch.object(v1.session_engine, "get_sticky_affinity", return_value=("gemini-3.6-flash", 99201)),
+                patch.object(v1.session_engine, "check_loop_escalation", return_value=(False, None)),
+                patch.object(v1.session_engine, "invalidate_session_sticky", inv_sticky),
+                patch.object(v1.session_engine, "record_session_success"),
+                patch.object(v1.smart_router, "pick_model", new=AsyncMock(return_value=("gemini-3.6-flash", "sticky", 0))),
+                patch.object(v1.smart_router, "record_success"),
+                patch.object(v1.key_rotator, "get_healthy_channels_for_model", side_effect=_channels_for),
+                patch.object(v1.key_rotator, "mark_key_failure"),
+                patch.object(v1.key_rotator, "mark_key_success"),
+                patch.object(v1.key_rotator, "reserve_channel_quota", return_value="lease-5"),
+                patch.object(v1.key_rotator, "commit_channel_quota"),
+                patch.object(v1.key_rotator, "release_channel_quota"),
+                patch.object(v1.hedged_racer, "race_first_chunk", new=AsyncMock(return_value=race_504)),
+                patch.object(v1.telemetry_writer, "record_request_log"),
+                patch.object(v1.telemetry_writer, "record_error_log", err_log),
+            ):
+                stack.enter_context(p)
+            failover_mock = stack.enter_context(
+                patch.object(v1.smart_router, "get_failover", return_value="gemini-3.5-flash-lite")
+            )
+            rec_fail = stack.enter_context(patch.object(v1.smart_router, "record_failure"))
+            seq_stream = stack.enter_context(
+                patch.object(v1.upstream_client, "send_stream_direct", new=AsyncMock(return_value=fb_stream))
+            )
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                resp = await client.post(
+                    "/v1/chat/completions",
+                    headers={"x-mdd-pool": "vip"},
+                    json={"model": "mdd-coder", "stream": True, "messages": [{"role": "user", "content": "hi"}]},
+                )
+                await resp.aread()
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.headers.get("x-mdd-model"), "gemini-3.5-flash-lite")
+        # Must NOT burn ch3 on congested gemini-3.6-flash; only sequential call is ch_fb
+        seq_stream.assert_awaited_once()
+        self.assertEqual(seq_stream.call_args[0][1]["id"], 99204)
+        failover_mock.assert_called_once()
+        rec_fail.assert_called_once_with("gemini-3.6-flash", 504)
+        inv_sticky.assert_called_once_with("sess-5", "gemini-3.6-flash")
+        # 504 inside hedged race must be normalized to TIMEOUT error_class
+        timeout_calls = [c for c in err_log.call_args_list if c[0][2] == 504]
+        self.assertEqual(len(timeout_calls), 1)
+        self.assertEqual(timeout_calls[0].kwargs.get("error_class"), "TIMEOUT")
+
+    async def test_11_model_budget_exhaustion_triggers_failover_before_global_budget(self):
+        ch1 = {"id": 99201, "name": "gem-1", "type": 24}
+        ch2 = {"id": 99202, "name": "gem-2", "type": 24}
+        ch_fb = {"id": 99203, "name": "fb-1", "type": 24}
+        attempted_channels: list[int] = []
+
+        async def _non_stream(client, ch, payload, **kwargs):
+            attempted_channels.append(ch["id"])
+            if ch["id"] == 99201:
+                await asyncio.sleep(0.05)
+                raise httpx.ReadTimeout("")
+            return b'{"choices":[{"message":{"content":"recovered"}}],"usage":{"prompt_tokens":3,"completion_tokens":2}}', 200
+
+        def _channels_for(model, **kwargs):
+            return [ch1, ch2] if model == "gemini-3.6-flash" else [ch_fb]
+
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            for p in (
+                patch.object(v1, "_REQUEST_BUDGET_NON_STREAM_SEC", 2.0),
+                patch.object(v1, "_MODEL_BUDGET_NON_STREAM_SEC", 0.04),
+                patch.object(v1, "_MIN_BUDGET_REMAINING_SEC", 0.02),
+                patch.object(v1, "_authenticate_client_token", return_value=(True, "tok", "")),
+                patch.object(v1.settings_store, "get_setting", return_value=False),
+                patch.object(v1.session_engine, "derive_session_id", return_value="sess-6"),
+                patch.object(v1.session_engine, "get_session_turn_count", return_value=0),
+                patch.object(v1.session_engine, "get_sticky_affinity", return_value=(None, None)),
+                patch.object(v1.session_engine, "check_loop_escalation", return_value=(False, None)),
+                patch.object(v1.session_engine, "invalidate_session_sticky"),
+                patch.object(v1.session_engine, "record_session_success"),
+                patch.object(v1.smart_router, "pick_model", new=AsyncMock(return_value=("gemini-3.6-flash", "test", 0))),
+                patch.object(v1.smart_router, "record_failure"),
+                patch.object(v1.smart_router, "record_success"),
+                patch.object(v1.key_rotator, "get_healthy_channels_for_model", side_effect=_channels_for),
+                patch.object(v1.key_rotator, "mark_key_failure"),
+                patch.object(v1.key_rotator, "mark_key_success"),
+                patch.object(v1.key_rotator, "reserve_channel_quota", return_value="lease-6"),
+                patch.object(v1.key_rotator, "commit_channel_quota"),
+                patch.object(v1.key_rotator, "release_channel_quota"),
+                patch.object(v1.upstream_client, "send_non_stream_direct", side_effect=_non_stream),
+                patch.object(v1.telemetry_writer, "record_request_log"),
+                patch.object(v1.telemetry_writer, "record_error_log"),
+            ):
+                stack.enter_context(p)
+            failover_mock = stack.enter_context(
+                patch.object(v1.smart_router, "get_failover", return_value="gemini-3.5-flash-lite")
+            )
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                resp = await client.post(
+                    "/v1/chat/completions",
+                    json={"model": "mdd-auto", "stream": False, "messages": [{"role": "user", "content": "hi"}]},
+                )
+
+        self.assertEqual(resp.status_code, 200)
+        # ch2 skipped because model budget expired, failing over cleanly to ch_fb
+        self.assertEqual(attempted_channels, [99201, 99203])
+        failover_mock.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

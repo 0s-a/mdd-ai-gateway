@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.config import LOG_LEVEL, STATIC_DIR
+from app.config import APP_VERSION, LOG_LEVEL, STATIC_DIR
 from app.core import canary_prober, logging_setup, quota_tracker
 from app.core.database import init_db
 from app.routers import api, pages, v1
@@ -44,7 +44,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="MDD AI Gateway Control Plane",
-    version="3.0.0-dev",
+    version=APP_VERSION,
     lifespan=lifespan,
 )
 

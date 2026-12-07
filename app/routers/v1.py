@@ -14,6 +14,7 @@ import time
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from app.config import APP_VERSION
 from app.core import (
     adaptive_engine,
     context_optimizer,
@@ -43,6 +44,10 @@ _LAST_RESORT = "gemini-3.5-flash-lite"
 MAX_FAILOVER_RETRIES = smart_router.MAX_FAILOVER_RETRIES
 _REQUEST_BUDGET_STREAM_SEC = 120.0
 _REQUEST_BUDGET_NON_STREAM_SEC = 75.0
+_MODEL_BUDGET_STREAM_SEC = 42.0
+_MODEL_BUDGET_NON_STREAM_SEC = 28.0
+_STREAM_ATTEMPT_TIMEOUT_SEC = 20.0
+_NON_STREAM_ATTEMPT_TIMEOUT_SEC = 18.0
 _MAX_CHANNELS_PER_MODEL = 4
 _MIN_BUDGET_REMAINING_SEC = 3.0
 _MODEL_ALIASES: dict[str, str] = {"auto": "mdd-auto"}
@@ -167,7 +172,7 @@ async def health():
 
     return JSONResponse({
         "status": "ok" if db_ok else "degraded",
-        "version": "3.0.0-dev",
+        "version": APP_VERSION,
         "mode": "direct",
         "upstream": "direct-providers" if active_channels > 0 else "no-channels",
         "active_channels": active_channels,
@@ -238,6 +243,12 @@ async def _resolve_model(
 
 def _should_retry(status_code: int) -> bool:
     return execution.should_retry_status(status_code)
+
+
+def _classify_retry_error_class(channel_type: int, status_code: int, body: bytes) -> str:
+    if status_code == 504:
+        return "TIMEOUT"
+    return providers.classify_upstream_error(channel_type, status_code, body).get("error_class") or "UPSTREAM_ERROR"
 
 
 def _apply_output_cap(payload: dict, channel: dict, model_id: str) -> dict:
@@ -558,7 +569,16 @@ async def chat_completions(request: Request):
     )
     if is_loop and escalated_model and normalized_original in smart_router.VIRTUAL_PROFILES:
         clean_payload = {**clean_payload, "model": escalated_model}
-        row_id = 0
+        row_id = smart_router.log_routing_decision(
+            original_model,
+            escalated_model,
+            f"loop_breaker → {escalated_model}",
+            est_tokens,
+            has_tools,
+            0.0,
+            0.0,
+            request_id=req_id,
+        )
         sticky_channel_id = None
     else:
         clean_payload, row_id = await _resolve_model(clean_payload, client, sticky_model=sticky_model)
@@ -605,6 +625,9 @@ async def chat_completions(request: Request):
                     est_tokens=est_tokens,
                 )
             )
+            if not fallback:
+                log.warning("[Failover] no healthy fallback left after %s", tried_models)
+                break
             log.warning("[Failover] model %s -> %s", current_model, fallback)
             did_failover = True
             current_model = fallback
@@ -614,6 +637,14 @@ async def chat_completions(request: Request):
                 smart_router.update_routing_outcome(
                     row_id, "failover", failover_used=True, final_model=current_model
                 )
+
+        model_start = time.monotonic()
+        is_last_attempt = attempt >= MAX_FAILOVER_RETRIES
+        model_budget = (
+            remaining_budget
+            if is_last_attempt
+            else min(remaining_budget, _MODEL_BUDGET_STREAM_SEC if is_stream else _MODEL_BUDGET_NON_STREAM_SEC)
+        )
 
         tried_models.add(current_model)
         channels = key_rotator.get_healthy_channels_for_model(
@@ -635,8 +666,10 @@ async def chat_completions(request: Request):
         any_channel_failed = False
 
         # Try Staggered First-Chunk Hedged Racing for VIP streaming when >= 2 channels exist
-        if is_stream and pool_mode == "vip" and len(channels) >= 2 and remaining_budget > 8.0:
-            race_timeout = min(45.0, max(5.0, remaining_budget))
+        model_remaining = min(req_budget - (time.monotonic() - req_start), model_budget - (time.monotonic() - model_start))
+        if is_stream and pool_mode == "vip" and len(channels) >= 2 and model_remaining > 8.0:
+            race_cap = 30.0 if is_last_attempt else _STREAM_ATTEMPT_TIMEOUT_SEC
+            race_timeout = min(race_cap, max(5.0, model_remaining))
             race_res = await hedged_racer.race_first_chunk(
                 client, channels[0], channels[1], clean_payload, est_tokens, attempt_timeout=race_timeout
             )
@@ -650,9 +683,7 @@ async def chat_completions(request: Request):
                 f_body = fail.get("err_body", b"")
                 f_hdrs = fail.get("headers") or {}
                 failed_ids.add(f_ch["id"])
-                err_cls = providers.classify_upstream_error(f_ch.get("type", 0), f_status, f_body).get(
-                    "error_class", "UPSTREAM_ERROR"
-                )
+                err_cls = _classify_retry_error_class(f_ch.get("type", 0), f_status, f_body)
                 await telemetry_writer.record_error_log_async(
                     f_ch,
                     current_model,
@@ -753,9 +784,7 @@ async def chat_completions(request: Request):
                     f_hdrs = race_res.get("headers") or {}
                     failures = [race_res]
                     failed_ids.add(fail_ch["id"])
-                    err_cls = providers.classify_upstream_error(fail_ch.get("type", 0), st_code, f_body).get(
-                        "error_class", "UPSTREAM_ERROR"
-                    )
+                    err_cls = _classify_retry_error_class(fail_ch.get("type", 0), st_code, f_body)
                     await telemetry_writer.record_error_log_async(
                         fail_ch,
                         current_model,
@@ -800,16 +829,28 @@ async def chat_completions(request: Request):
                         media_type="application/json",
                         headers={"X-MDD-Gateway": "v3.0-direct"},
                     )
+                elif (
+                    not is_last_attempt
+                    and len(failures) >= 2
+                    and all(f.get("status") in (503, 504) for f in failures)
+                ):
+                    log.warning(
+                        "[FailoverEarly] %s hit %d concurrent 503/504 failures; skipping remaining channels",
+                        current_model,
+                        len(failures),
+                    )
+                    channels = []
                 else:
                     channels = [c for c in channels if c["id"] not in failed_ids]
 
         # Try remaining healthy rotated keys before model-level failover
         for ch in channels:
-            remaining_budget = req_budget - (time.monotonic() - req_start)
+            elapsed_req = time.monotonic() - req_start
+            remaining_budget = req_budget - elapsed_req
             if remaining_budget <= _MIN_BUDGET_REMAINING_SEC:
                 log.warning(
                     "[BudgetExhausted] %.1fs elapsed during channel loop (%s)",
-                    time.monotonic() - req_start,
+                    elapsed_req,
                     current_model,
                 )
                 if not last_err_body:
@@ -818,7 +859,19 @@ async def chat_completions(request: Request):
                 budget_exhausted = True
                 break
 
-            attempt_timeout = min(45.0 if is_stream else 25.0, max(5.0, remaining_budget))
+            model_remaining = min(remaining_budget, model_budget - (time.monotonic() - model_start))
+            if model_remaining <= _MIN_BUDGET_REMAINING_SEC:
+                log.warning(
+                    "[ModelBudgetExhausted] %.1fs spent on %s; failing over to next model",
+                    time.monotonic() - model_start,
+                    current_model,
+                )
+                break
+
+            attempt_cap = (30.0 if is_stream else 22.0) if is_last_attempt else (
+                _STREAM_ATTEMPT_TIMEOUT_SEC if is_stream else _NON_STREAM_ATTEMPT_TIMEOUT_SEC
+            )
+            attempt_timeout = min(attempt_cap, max(5.0, model_remaining))
             t_req = time.monotonic()
 
             if is_stream:
@@ -871,9 +924,9 @@ async def chat_completions(request: Request):
                     adaptive_engine.release_channel(ch["id"], current_model, upstream_resp.status_code)
                     last_err_body = err_body
                     last_status = upstream_resp.status_code
-                    err_cls = providers.classify_upstream_error(
+                    err_cls = _classify_retry_error_class(
                         ch.get("type", 0), upstream_resp.status_code, err_body
-                    ).get("error_class", "UPSTREAM_ERROR")
+                    )
                     await telemetry_writer.record_error_log_async(
                         ch,
                         current_model,
@@ -1043,6 +1096,7 @@ async def chat_completions(request: Request):
         # All tried keys for this model failed with retryable status
         if any_channel_failed:
             smart_router.record_failure(current_model, last_status)
+            session_engine.invalidate_session_sticky(session_id, current_model)
         if budget_exhausted:
             break
 

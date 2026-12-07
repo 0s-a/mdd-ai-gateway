@@ -99,6 +99,16 @@ def record_session_success(session_id: str, model: str, channel_id: int) -> None
     st.turn_count += 1
 
 
+def invalidate_session_sticky(session_id: str, failed_model: str | None = None) -> None:
+    """Clears sticky affinity after a model fails so the next turn re-routes freshly."""
+    st = _sessions.get(session_id)
+    if not st:
+        return
+    if failed_model is None or st.model == failed_model:
+        st.model = ""
+        st.channel_id = None
+
+
 def get_session_turn_count(session_id: str) -> int:
     st = _sessions.get(session_id)
     return st.turn_count if st else 0

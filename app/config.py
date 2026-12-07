@@ -18,6 +18,8 @@ if _ENV_FILE.exists():
         _k, _v = _line.split("=", 1)
         os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
 
+APP_VERSION = "3.0.0"
+
 PORT = int(os.getenv("MDD_PORT", os.getenv("MADAD_PORT", "7171")))
 HOST = os.getenv("MDD_HOST", os.getenv("MADAD_HOST", "0.0.0.0"))
 LOG_LEVEL = os.getenv("MDD_LOG_LEVEL", "INFO").upper()

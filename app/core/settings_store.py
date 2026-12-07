@@ -15,7 +15,7 @@ DEFAULTS: dict[str, Any] = {
     "groq_tpm_safe_limit": 6500,
     "ttft_slow_threshold_ms": 3500.0,
     # Circuit Breaker & Quota Gate
-    "cb_failure_threshold": 3,
+    "cb_failure_threshold": 2,
     "cb_cooldown_sec": 60.0,
     "quota_safety_ratio": 0.80,
     # Response Cache

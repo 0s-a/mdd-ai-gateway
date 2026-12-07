@@ -168,6 +168,21 @@ def prune_old_records(
     }
 
 
+def clear_all_logs() -> dict:
+    """Deletes all telemetry rows across logs, error_logs, and routing_log."""
+    with db_connection() as conn:
+        d_logs = conn.execute("DELETE FROM logs").rowcount or 0
+        d_errs = conn.execute("DELETE FROM error_logs").rowcount or 0
+        d_routing = conn.execute("DELETE FROM routing_log").rowcount or 0
+        conn.commit()
+    return {
+        "logs_deleted": d_logs,
+        "errors_deleted": d_errs,
+        "routing_deleted": d_routing,
+        "deleted_rows": d_logs + d_errs + d_routing,
+    }
+
+
 def extract_usage_from_body(body: bytes) -> tuple[int, int]:
     try:
         data = json.loads(body)
