@@ -140,6 +140,7 @@ class SSEStreamProcessor:
         self._buf = b""
         self.prompt_tokens = 0
         self.completion_tokens = 0
+        self.output_chars = 0
         self.inline_error: tuple[int, str] | None = None
 
     def _process_line(self, line: bytes) -> bytes:
@@ -155,11 +156,12 @@ class SSEStreamProcessor:
         if not s.startswith(b"data:") or s == b"data: [DONE]":
             return line
 
+        needs_choices = b'"choices"' in s
         needs_usage = b'"usage"' in s
         needs_error = b'"error"' in s
         needs_tools = b'"tool_calls"' in s and b'"function"' in s
         needs_thought = self.is_gemini and self._on_thought_obj is not None and b"thought_signature" in s
-        if not (needs_usage or needs_error or needs_tools or needs_thought):
+        if not (needs_choices or needs_usage or needs_error or needs_tools or needs_thought):
             return line
 
         raw_json = s[5:].strip()
@@ -173,6 +175,24 @@ class SSEStreamProcessor:
 
         if not isinstance(obj, dict):
             return line
+
+        if needs_choices:
+            for ch in obj.get("choices") or ():
+                delta = ch.get("delta") if isinstance(ch, dict) else None
+                if isinstance(delta, dict):
+                    for tk in ("content", "reasoning_content", "reasoning"):
+                        tv = delta.get(tk)
+                        if isinstance(tv, str):
+                            self.output_chars += len(tv)
+                    if isinstance(delta.get("tool_calls"), list):
+                        for tc in delta["tool_calls"]:
+                            if isinstance(tc, dict):
+                                fn = tc.get("function")
+                                if isinstance(fn, dict):
+                                    if isinstance(fn.get("name"), str):
+                                        self.output_chars += len(fn["name"])
+                                    if isinstance(fn.get("arguments"), str):
+                                        self.output_chars += len(fn["arguments"])
 
         if needs_error and isinstance(obj.get("error"), dict):
             err = obj["error"]

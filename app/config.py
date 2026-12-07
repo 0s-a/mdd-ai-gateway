@@ -20,6 +20,8 @@ if _ENV_FILE.exists():
 
 PORT = int(os.getenv("MDD_PORT", os.getenv("MADAD_PORT", "7171")))
 HOST = os.getenv("MDD_HOST", os.getenv("MADAD_HOST", "0.0.0.0"))
+LOG_LEVEL = os.getenv("MDD_LOG_LEVEL", "INFO").upper()
+ACCESS_LOG = os.getenv("MDD_ACCESS_LOG", "0").lower() in ("1", "true", "yes")
 
 NEW_API_BASE = os.getenv("NEW_API_BASE", "http://localhost:3030/v1")
 MASTER_TOKEN = os.getenv("MASTER_TOKEN", "")

@@ -1,7 +1,7 @@
 """
 Unified Upstream Execution Dispatcher.
 Consolidates quota leasing, AIMD concurrency acquisition, output capping,
-inline HTTP-200 error detection, header learning, and telemetry logging.
+inline HTTP-200 error detection, header learning, and correlated telemetry logging.
 """
 
 import asyncio
@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from app.core import (
     adaptive_engine,
     key_rotator,
+    logging_setup,
+    providers,
     quota_tracker,
     smart_router,
     stream_normalizer,
@@ -68,12 +70,16 @@ async def execute_non_stream_attempt(
     est_tokens: int = 0,
     timeout: float = 25.0,
     token_name: str = "",
+    token_id: int | None = None,
+    requested_model: str = "",
+    request_id: str = "",
     log_request: bool = True,
     log_error: bool = True,
     update_router_stats: bool = True,
 ) -> ExecutionResult:
     """Executes one non-streaming upstream attempt with full quota, AIMD, inline-error, and telemetry handling."""
     t_req = time.monotonic()
+    req_id = request_id or logging_setup.get_request_id()
     lease_id = key_rotator.reserve_channel_quota(
         channel["id"],
         est_tokens=est_tokens,
@@ -101,6 +107,7 @@ async def execute_non_stream_attempt(
         elapsed = time.monotonic() - t_req
         err_status = upstream_client.exception_status_code(exc)
         err_msg = upstream_client.format_upstream_exception(exc)
+        err_cls = "TIMEOUT" if err_status == 504 else "TRANSPORT_ERROR"
         key_rotator.release_channel_quota(lease_id)
         adaptive_engine.release_channel(channel["id"], model_id, err_status)
         key_rotator.mark_key_failure(
@@ -112,7 +119,9 @@ async def execute_non_stream_attempt(
             quota_scope=channel.get("quota_scope"),
         )
         if log_error:
-            telemetry_writer.record_error_log(channel, model_id, err_status, err_msg)
+            await telemetry_writer.record_error_log_async(
+                channel, model_id, err_status, err_msg, request_id=req_id, error_class=err_cls
+            )
         return ExecutionResult(
             ok=False,
             status_code=err_status,
@@ -127,9 +136,17 @@ async def execute_non_stream_attempt(
     if should_retry_status(status):
         key_rotator.release_channel_quota(lease_id)
         adaptive_engine.release_channel(channel["id"], model_id, status)
+        err_cls = providers.classify_upstream_error(channel.get("type", 0), status, body).get(
+            "error_class", "UPSTREAM_ERROR"
+        )
         if log_error:
-            telemetry_writer.record_error_log(
-                channel, model_id, status, body.decode("utf-8", errors="ignore")
+            await telemetry_writer.record_error_log_async(
+                channel,
+                model_id,
+                status,
+                body.decode("utf-8", errors="ignore"),
+                request_id=req_id,
+                error_class=err_cls,
             )
         if status == 413:
             quota_tracker.record_error(
@@ -174,9 +191,17 @@ async def execute_non_stream_attempt(
         in_code, in_body = inline_err
         key_rotator.release_channel_quota(lease_id)
         adaptive_engine.release_channel(channel["id"], model_id, in_code)
+        err_cls = providers.classify_upstream_error(channel.get("type", 0), in_code, in_body).get(
+            "error_class", "INLINE_ERROR"
+        )
         if log_error:
-            telemetry_writer.record_error_log(
-                channel, model_id, in_code, in_body.decode("utf-8", errors="ignore")
+            await telemetry_writer.record_error_log_async(
+                channel,
+                model_id,
+                in_code,
+                in_body.decode("utf-8", errors="ignore"),
+                request_id=req_id,
+                error_class=err_cls,
             )
         key_rotator.mark_key_failure(
             channel["id"],
@@ -222,8 +247,20 @@ async def execute_non_stream_attempt(
         if update_router_stats:
             smart_router.record_success(model_id, elapsed * 1000.0)
         if log_request:
-            telemetry_writer.record_request_log(
-                model_id, channel, p_toks, c_toks, elapsed, False, token_name=token_name
+            await telemetry_writer.record_request_log_async(
+                model_id,
+                channel,
+                p_toks,
+                c_toks,
+                elapsed,
+                False,
+                token_name=token_name,
+                token_id=token_id,
+                request_id=req_id,
+                requested_model=requested_model,
+                ttft_ms=round(elapsed * 1000.0, 1),
+                status_code=200,
+                outcome="ok",
             )
         return ExecutionResult(
             ok=True,
@@ -237,6 +274,18 @@ async def execute_non_stream_attempt(
 
     key_rotator.release_channel_quota(lease_id)
     adaptive_engine.release_channel(channel["id"], model_id, status)
+    if log_error:
+        err_cls = providers.classify_upstream_error(channel.get("type", 0), status, body).get(
+            "error_class", "CLIENT_ERROR"
+        )
+        await telemetry_writer.record_error_log_async(
+            channel,
+            model_id,
+            status,
+            body.decode("utf-8", errors="ignore"),
+            request_id=req_id,
+            error_class=err_cls or "CLIENT_ERROR",
+        )
     return ExecutionResult(
         ok=False,
         status_code=status,

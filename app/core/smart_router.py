@@ -12,11 +12,10 @@ import re
 import sqlite3
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import httpx
 
-from app.core import database, key_rotator, quota_tracker, registry, settings_store
+from app.core import database, key_rotator, logging_setup, quota_tracker, registry, settings_store
 
 log = logging.getLogger("smart_router")
 
@@ -306,23 +305,14 @@ def get_model_ttft(model: str) -> float | None:
 
 # ─────────────────────── Routing Log DB ───────────────────────
 
-_routing_conn: sqlite3.Connection | None = None
-_routing_db_path: str | None = None
-
-
-def _get_routing_db() -> sqlite3.Connection:
-    global _routing_conn, _routing_db_path
-    cur_path = str(Path(database.MDD_DB_PATH).resolve())
-    if _routing_conn is None or _routing_db_path != cur_path:
-        if _routing_conn is not None:
-            try:
-                _routing_conn.close()
-            except Exception:
-                pass
+def _run_routing_db(fn):
+    try:
+        with database.db_connection() as conn:
+            return fn(conn)
+    except sqlite3.OperationalError:
         database.init_db()
-        _routing_conn = database.get_connection()
-        _routing_db_path = cur_path
-    return _routing_conn
+        with database.db_connection() as conn:
+            return fn(conn)
 
 
 def log_routing_decision(
@@ -333,13 +323,16 @@ def log_routing_decision(
     has_tools: bool,
     arabic_ratio: float,
     decision_ms: float,
+    *,
+    request_id: str = "",
 ) -> int:
-    try:
-        conn = _get_routing_db()
+    req_id = request_id or logging_setup.get_request_id()
+
+    def _op(conn: sqlite3.Connection) -> int:
         cur = conn.execute(
             """INSERT INTO routing_log
-               (ts, requested, resolved, reason, est_tokens, has_tools, arabic_ratio, decision_ms)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+               (ts, requested, resolved, reason, est_tokens, has_tools, arabic_ratio, decision_ms, request_id, failover_used, final_model)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)""",
             (
                 int(time.time()),
                 requested,
@@ -349,22 +342,48 @@ def log_routing_decision(
                 int(has_tools),
                 round(arabic_ratio, 3),
                 round(decision_ms, 2),
+                req_id,
+                resolved,
             ),
         )
         conn.commit()
         return cur.lastrowid or 0
+
+    try:
+        return _run_routing_db(_op)
     except Exception as exc:
         log.warning("routing_log write failed: %s", exc)
         return 0
 
 
-def update_routing_outcome(row_id: int, outcome: str) -> None:
+def update_routing_outcome(
+    row_id: int,
+    outcome: str,
+    *,
+    failover_used: bool | None = None,
+    final_model: str | None = None,
+) -> None:
     if not row_id:
         return
-    try:
-        conn = _get_routing_db()
-        conn.execute("UPDATE routing_log SET outcome=? WHERE id=?", (outcome, row_id))
+    fo_flag = 1 if failover_used else 0
+    f_mod = (final_model or "").strip()
+
+    def _op(conn: sqlite3.Connection) -> None:
+        conn.execute(
+            """UPDATE routing_log
+               SET failover_used = CASE WHEN ? = 1 THEN 1 ELSE failover_used END,
+                   final_model = CASE WHEN ? != '' THEN ? ELSE final_model END,
+                   outcome = CASE
+                       WHEN ? = 'success' AND (failover_used = 1 OR ? = 1) THEN 'failover'
+                       ELSE ?
+                   END
+               WHERE id = ?""",
+            (fo_flag, f_mod, f_mod, outcome, fo_flag, outcome, row_id),
+        )
         conn.commit()
+
+    try:
+        _run_routing_db(_op)
     except Exception as exc:
         log.warning("routing_log update failed: %s", exc)
 
@@ -930,23 +949,27 @@ def get_routing_stats() -> dict:
         })
 
     try:
-        conn = _get_routing_db()
         since_24h = int(time.time()) - 86400
-        total = conn.execute("SELECT COUNT(*) FROM routing_log WHERE ts >= ?", (since_24h,)).fetchone()[0]
-        failovers = conn.execute(
-            "SELECT COUNT(*) FROM routing_log WHERE ts >= ? AND outcome='failover'",
-            (since_24h,),
-        ).fetchone()[0]
-        avg_ms = conn.execute("SELECT AVG(decision_ms) FROM routing_log WHERE ts >= ?", (since_24h,)).fetchone()[0]
-        last = conn.execute(
-            "SELECT resolved, reason, decision_ms, ts FROM routing_log ORDER BY id DESC LIMIT 1"
-        ).fetchone()
-        top_models = conn.execute(
-            """SELECT resolved, COUNT(*) as cnt
-               FROM routing_log WHERE ts >= ?
-               GROUP BY resolved ORDER BY cnt DESC LIMIT 5""",
-            (since_24h,),
-        ).fetchall()
+
+        def _query(conn: sqlite3.Connection):
+            total = conn.execute("SELECT COUNT(*) FROM routing_log WHERE ts >= ?", (since_24h,)).fetchone()[0]
+            failovers = conn.execute(
+                "SELECT COUNT(*) FROM routing_log WHERE ts >= ? AND (failover_used = 1 OR outcome = 'failover')",
+                (since_24h,),
+            ).fetchone()[0]
+            avg_ms = conn.execute("SELECT AVG(decision_ms) FROM routing_log WHERE ts >= ?", (since_24h,)).fetchone()[0]
+            last = conn.execute(
+                "SELECT COALESCE(NULLIF(final_model, ''), resolved), reason, decision_ms, ts FROM routing_log ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            top_models = conn.execute(
+                """SELECT COALESCE(NULLIF(final_model, ''), resolved) as eff_model, COUNT(*) as cnt
+                   FROM routing_log WHERE ts >= ?
+                   GROUP BY eff_model ORDER BY cnt DESC LIMIT 5""",
+                (since_24h,),
+            ).fetchall()
+            return total, failovers, avg_ms, last, top_models
+
+        total, failovers, avg_ms, last, top_models = _run_routing_db(_query)
 
         return {
             "total_decisions_24h": total,

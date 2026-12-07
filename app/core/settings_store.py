@@ -24,6 +24,9 @@ DEFAULTS: dict[str, Any] = {
     # Security
     "secret_redaction_enabled": True,
     "require_valid_token": False,
+    # Log Retention
+    "log_retention_days": 30,
+    "error_retention_days": 14,
 }
 
 _CACHE: dict[str, Any] | None = None

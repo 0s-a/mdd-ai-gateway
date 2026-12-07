@@ -10,7 +10,7 @@ import asyncio
 import logging
 import time
 
-from app.core import discovery, key_rotator, quota_tracker, upstream_client
+from app.core import discovery, key_rotator, quota_tracker, settings_store, telemetry_writer, upstream_client
 
 log = logging.getLogger("canary_prober")
 
@@ -18,14 +18,32 @@ _PROBE_INTERVAL_SEC = 45.0
 _NEAR_EXPIRY_SEC = 20
 _MAX_PROBES_PER_CYCLE = 2
 _OPENROUTER_SYNC_INTERVAL_SEC = 300.0
+_PRUNE_INTERVAL_SEC = 21600.0
 _last_openrouter_sync_mono = 0.0
+_last_prune_mono = 0.0
 
 
 async def probe_once(http_client, force_or_sync: bool = False) -> int:
-    global _last_openrouter_sync_mono
+    global _last_openrouter_sync_mono, _last_prune_mono
     quota_tracker.rollover_expired_states()
 
     now_mono = time.monotonic()
+    if _last_prune_mono == 0.0:
+        _last_prune_mono = now_mono
+    elif (now_mono - _last_prune_mono) >= _PRUNE_INTERVAL_SEC:
+        _last_prune_mono = now_mono
+        try:
+            log_days = int(settings_store.get_setting("log_retention_days") or 30)
+            err_days = int(settings_store.get_setting("error_retention_days") or 14)
+            stats = await asyncio.to_thread(
+                telemetry_writer.prune_old_records,
+                log_days=log_days,
+                error_days=err_days,
+            )
+            if stats.get("deleted_rows"):
+                log.info("[Retention] Pruned old records: %s", stats)
+        except Exception as exc:
+            log.debug("[Retention] auto-prune failed: %s", exc)
     if http_client is not None and (
         force_or_sync or (now_mono - _last_openrouter_sync_mono) >= _OPENROUTER_SYNC_INTERVAL_SEC
     ):

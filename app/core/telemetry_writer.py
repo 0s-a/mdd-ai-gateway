@@ -1,12 +1,15 @@
 """
 Direct Request & Error Telemetry Writer for mdd_gateway.db.
-Replaces New-API log parsing with native SQLite inserts.
+Handles request/cache/error persistence, secret redaction, async thread offload,
+accurate api_tokens counters, and multi-table retention pruning.
 """
 
+import asyncio
 import json
 import logging
 import time
 
+from app.core import logging_setup, sanitizer
 from app.core.database import db_connection
 
 log = logging.getLogger("telemetry_writer")
@@ -20,28 +23,60 @@ def record_request_log(
     use_time_sec: float,
     is_stream: bool,
     token_name: str = "",
+    *,
+    token_id: int | None = None,
+    request_id: str = "",
+    requested_model: str = "",
+    ttft_ms: float | None = None,
+    status_code: int = 200,
+    cache_hit: bool = False,
+    usage_estimated: bool = False,
+    outcome: str = "ok",
+    channel_name_override: str | None = None,
 ) -> None:
     try:
         p_tok = int(prompt_tokens or 0)
         c_tok = int(completion_tokens or 0)
+        req_id = request_id or logging_setup.get_request_id()
+        ch_id = channel["id"] if channel else None
+        ch_name = channel_name_override if channel_name_override is not None else (channel["name"] if channel else "--")
+
         with db_connection() as conn:
             conn.execute(
                 """INSERT INTO logs
-                   (model_name, channel_id, channel_name, token_name, prompt_tokens, completion_tokens, use_time, is_stream, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   (model_name, channel_id, channel_name, token_name, prompt_tokens, completion_tokens,
+                    use_time, is_stream, created_at, request_id, requested_model, token_id,
+                    ttft_ms, status_code, cache_hit, usage_estimated, outcome)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     model_name,
-                    channel["id"] if channel else None,
-                    channel["name"] if channel else "--",
+                    ch_id,
+                    ch_name,
                     token_name or "",
                     p_tok,
                     c_tok,
                     round(float(use_time_sec or 0.0), 3),
                     1 if is_stream else 0,
                     int(time.time()),
+                    req_id,
+                    requested_model or "",
+                    token_id,
+                    round(float(ttft_ms), 1) if ttft_ms is not None else None,
+                    int(status_code or 200),
+                    1 if cache_hit else 0,
+                    1 if usage_estimated else 0,
+                    outcome or "ok",
                 ),
             )
-            if token_name:
+            if token_id is not None:
+                conn.execute(
+                    """UPDATE api_tokens
+                       SET used_requests = used_requests + 1,
+                           used_tokens = used_tokens + ?
+                       WHERE id = ?""",
+                    (p_tok + c_tok, int(token_id)),
+                )
+            elif token_name:
                 conn.execute(
                     """UPDATE api_tokens
                        SET used_requests = used_requests + 1,
@@ -59,25 +94,78 @@ def record_error_log(
     model_name: str,
     status_code: int,
     message: str,
+    *,
+    request_id: str = "",
+    error_class: str = "",
 ) -> None:
     try:
+        req_id = request_id or logging_setup.get_request_id()
+        safe_msg = sanitizer._redact_secrets(str(message or ""))[:1200]
         with db_connection() as conn:
             conn.execute(
                 """INSERT INTO error_logs
-                   (channel_id, channel_name, model_name, status_code, message, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
+                   (channel_id, channel_name, model_name, status_code, message, created_at, request_id, error_class)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     channel["id"] if channel else None,
                     channel["name"] if channel else "--",
                     model_name,
                     int(status_code),
-                    (message or "")[:400],
+                    safe_msg,
                     int(time.time()),
+                    req_id,
+                    error_class or "",
                 ),
             )
             conn.commit()
     except Exception as exc:
         log.warning("Failed to record error log: %s", exc)
+
+
+async def record_request_log_async(*args, **kwargs) -> None:
+    if not kwargs.get("request_id"):
+        kwargs["request_id"] = logging_setup.get_request_id()
+    await asyncio.to_thread(record_request_log, *args, **kwargs)
+
+
+async def record_error_log_async(*args, **kwargs) -> None:
+    if not kwargs.get("request_id"):
+        kwargs["request_id"] = logging_setup.get_request_id()
+    await asyncio.to_thread(record_error_log, *args, **kwargs)
+
+
+def prune_old_records(
+    log_days: int = 30,
+    error_days: int | None = None,
+    routing_days: int | None = None,
+    sig_days: int = 7,
+) -> dict:
+    """Deletes expired rows across logs, error_logs, routing_log, and thought_signatures."""
+    now_ts = int(time.time())
+    l_days = max(1, int(log_days or 30))
+    e_days = max(1, int(error_days if error_days is not None else min(l_days, 14)))
+    r_days = max(1, int(routing_days if routing_days is not None else l_days))
+    s_days = max(1, int(sig_days or 7))
+
+    log_cutoff = now_ts - (l_days * 86400)
+    err_cutoff = now_ts - (e_days * 86400)
+    rt_cutoff = now_ts - (r_days * 86400)
+    sig_cutoff = now_ts - (s_days * 86400)
+
+    with db_connection() as conn:
+        d_logs = conn.execute("DELETE FROM logs WHERE created_at < ?", (log_cutoff,)).rowcount or 0
+        d_errs = conn.execute("DELETE FROM error_logs WHERE created_at < ?", (err_cutoff,)).rowcount or 0
+        d_routing = conn.execute("DELETE FROM routing_log WHERE ts < ?", (rt_cutoff,)).rowcount or 0
+        d_sigs = conn.execute("DELETE FROM thought_signatures WHERE created_at < ?", (sig_cutoff,)).rowcount or 0
+        conn.commit()
+
+    return {
+        "logs_deleted": d_logs,
+        "errors_deleted": d_errs,
+        "routing_deleted": d_routing,
+        "signatures_deleted": d_sigs,
+        "deleted_rows": d_logs + d_errs + d_routing + d_sigs,
+    }
 
 
 def extract_usage_from_body(body: bytes) -> tuple[int, int]:

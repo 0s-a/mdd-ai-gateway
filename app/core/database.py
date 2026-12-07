@@ -366,13 +366,33 @@ def init_db() -> None:
             completion_tokens INTEGER NOT NULL DEFAULT 0,
             use_time          REAL NOT NULL DEFAULT 0.0,
             is_stream         INTEGER NOT NULL DEFAULT 0,
-            created_at        INTEGER NOT NULL
+            created_at        INTEGER NOT NULL,
+            request_id        TEXT NOT NULL DEFAULT '',
+            requested_model   TEXT NOT NULL DEFAULT '',
+            token_id          INTEGER,
+            ttft_ms           REAL,
+            status_code       INTEGER NOT NULL DEFAULT 200,
+            cache_hit         INTEGER NOT NULL DEFAULT 0,
+            usage_estimated   INTEGER NOT NULL DEFAULT 0,
+            outcome           TEXT NOT NULL DEFAULT 'ok'
         )
     """)
-    _ensure_column(cur, "logs", "token_name", "TEXT NOT NULL DEFAULT ''")
+    for col_name, col_def in (
+        ("token_name", "TEXT NOT NULL DEFAULT ''"),
+        ("request_id", "TEXT NOT NULL DEFAULT ''"),
+        ("requested_model", "TEXT NOT NULL DEFAULT ''"),
+        ("token_id", "INTEGER"),
+        ("ttft_ms", "REAL"),
+        ("status_code", "INTEGER NOT NULL DEFAULT 200"),
+        ("cache_hit", "INTEGER NOT NULL DEFAULT 0"),
+        ("usage_estimated", "INTEGER NOT NULL DEFAULT 0"),
+        ("outcome", "TEXT NOT NULL DEFAULT 'ok'"),
+    ):
+        _ensure_column(cur, "logs", col_name, col_def)
     cur.execute("CREATE INDEX IF NOT EXISTS idx_logs_created ON logs(created_at)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_logs_channel ON logs(channel_id, created_at)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_logs_model ON logs(model_name, created_at)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_logs_req_id ON logs(request_id)")
 
     cur.execute("""
         CREATE TABLE IF NOT EXISTS error_logs (
@@ -382,26 +402,46 @@ def init_db() -> None:
             model_name   TEXT,
             status_code  INTEGER NOT NULL,
             message      TEXT NOT NULL,
-            created_at   INTEGER NOT NULL
+            created_at   INTEGER NOT NULL,
+            request_id   TEXT NOT NULL DEFAULT '',
+            error_class  TEXT NOT NULL DEFAULT ''
         )
     """)
+    for col_name, col_def in (
+        ("request_id", "TEXT NOT NULL DEFAULT ''"),
+        ("error_class", "TEXT NOT NULL DEFAULT ''"),
+    ):
+        _ensure_column(cur, "error_logs", col_name, col_def)
     cur.execute("CREATE INDEX IF NOT EXISTS idx_err_created ON error_logs(created_at)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_err_ch_created ON error_logs(channel_id, created_at)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_err_status ON error_logs(status_code, created_at)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_err_req_id ON error_logs(request_id)")
 
     cur.execute("""
         CREATE TABLE IF NOT EXISTS routing_log (
-            id           INTEGER PRIMARY KEY AUTOINCREMENT,
-            ts           INTEGER NOT NULL,
-            requested    TEXT NOT NULL,
-            resolved     TEXT NOT NULL,
-            reason       TEXT NOT NULL,
-            est_tokens   INTEGER,
-            has_tools    INTEGER,
-            arabic_ratio REAL,
-            decision_ms  REAL,
-            outcome      TEXT DEFAULT 'pending'
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts            INTEGER NOT NULL,
+            requested     TEXT NOT NULL,
+            resolved      TEXT NOT NULL,
+            reason        TEXT NOT NULL,
+            est_tokens    INTEGER,
+            has_tools     INTEGER,
+            arabic_ratio  REAL,
+            decision_ms   REAL,
+            outcome       TEXT DEFAULT 'pending',
+            request_id    TEXT NOT NULL DEFAULT '',
+            failover_used INTEGER NOT NULL DEFAULT 0,
+            final_model   TEXT NOT NULL DEFAULT ''
         )
     """)
+    for col_name, col_def in (
+        ("request_id", "TEXT NOT NULL DEFAULT ''"),
+        ("failover_used", "INTEGER NOT NULL DEFAULT 0"),
+        ("final_model", "TEXT NOT NULL DEFAULT ''"),
+    ):
+        _ensure_column(cur, "routing_log", col_name, col_def)
     cur.execute("CREATE INDEX IF NOT EXISTS idx_routing_ts ON routing_log(ts)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_routing_req_id ON routing_log(request_id)")
 
     cur.execute("""
         CREATE TABLE IF NOT EXISTS api_tokens (

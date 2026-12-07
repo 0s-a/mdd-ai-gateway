@@ -208,16 +208,16 @@ def adapt_payload_for_provider(
         # Google Gemini OpenAI endpoint rejects several OpenAI-specific fields
         for field in _GEMINI_UNSUPPORTED_FIELDS:
             adapted.pop(field, None)
-        if adapted.get("stream") and "stream_options" not in adapted:
-            adapted["stream_options"] = {"include_usage": True}
         if "max_completion_tokens" in adapted and "max_tokens" not in adapted:
             adapted["max_tokens"] = adapted.pop("max_completion_tokens")
     elif channel_type == 1:
-        # Groq supports stream_options for usage in streaming
-        if adapted.get("stream") and "stream_options" not in adapted:
-            adapted["stream_options"] = {"include_usage": True}
         if isinstance(adapted.get("max_tokens"), int) and adapted["max_tokens"] > 8192:
             adapted["max_tokens"] = 8192
+
+    # Ensure streaming usage telemetry across Gemini (24), Groq (1), and OpenRouter (20)
+    if channel_type in (24, 1, 20) and adapted.get("stream"):
+        so = adapted.get("stream_options")
+        adapted["stream_options"] = {**(so if isinstance(so, dict) else {}), "include_usage": True}
 
     # Per-model empirical safeguards from SSOT
     if spec:

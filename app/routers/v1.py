@@ -21,6 +21,8 @@ from app.core import (
     execution,
     hedged_racer,
     key_rotator,
+    logging_setup,
+    providers,
     quota_tracker,
     registry,
     session_engine,
@@ -110,10 +112,10 @@ def clear_response_cache() -> int:
     return cnt
 
 
-def _authenticate_client_token(request: Request, requested_model: str) -> tuple[bool, str, str]:
+def _authenticate_client_token(request: Request, requested_model: str) -> tuple[bool, int | None, str, str]:
     """
     Validates client Bearer token against `api_tokens`.
-    Returns (allowed, token_name, error_message).
+    Returns (allowed, token_id, token_name, error_message).
     """
     auth = request.headers.get("authorization", "")
     raw_key = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
@@ -121,30 +123,31 @@ def _authenticate_client_token(request: Request, requested_model: str) -> tuple[
 
     if not raw_key:
         if require_strict:
-            return False, "", "Missing API key"
-        return True, "", ""
+            return False, None, "", "Missing API key"
+        return True, None, "", ""
 
     with db_connection() as conn:
         row = conn.execute(
-            "SELECT name, status, allowed_models FROM api_tokens WHERE key = ?",
+            "SELECT id, name, status, allowed_models FROM api_tokens WHERE key = ?",
             (raw_key,),
         ).fetchone()
 
     if not row:
         if require_strict:
-            return False, "", "Invalid API key"
-        return True, "", ""
+            return False, None, "", "Invalid API key"
+        return True, None, "", ""
 
-    t_name, t_status, t_allowed = row
+    t_id, t_name, t_status, t_allowed = row
     if t_status != 1:
-        return False, t_name, "API key is disabled"
+        return False, t_id, t_name, "API key is disabled"
 
     if t_allowed:
         allowed_set = {m.strip() for m in t_allowed.split(",") if m.strip()}
-        if allowed_set and requested_model not in allowed_set:
-            return False, t_name, f"Model '{requested_model}' not allowed for this API key"
+        norm_model = _MODEL_ALIASES.get(requested_model, requested_model)
+        if allowed_set and requested_model not in allowed_set and norm_model not in allowed_set:
+            return False, t_id, t_name, f"Model '{requested_model}' not allowed for this API key"
 
-    return True, t_name, ""
+    return True, t_id, t_name, ""
 
 
 @router.get("/health")
@@ -265,7 +268,16 @@ def _build_sse_stream(
     first_chunk: bytes | None = None,
     ait=None,
     first_ttft_ms: float | None = None,
+    *,
+    est_tokens: int = 0,
+    token_id: int | None = None,
+    request_id: str = "",
+    requested_model: str = "",
+    row_id: int = 0,
+    failover_used: bool = False,
 ):
+    req_id = request_id or logging_setup.get_request_id()
+
     async def _gen():
         is_gemini = channel.get("type") == 24
         proc = stream_normalizer.SSEStreamProcessor(
@@ -303,7 +315,14 @@ def _build_sse_stream(
             err_text = upstream_client.format_upstream_exception(exc)
             if not first_recorded:
                 smart_router.record_failure(model_name, err_status)
-            telemetry_writer.record_error_log(channel, model_name, err_status, err_text)
+            telemetry_writer.record_error_log(
+                channel,
+                model_name,
+                err_status,
+                err_text,
+                request_id=req_id,
+                error_class="TIMEOUT" if err_status == 504 else "STREAM_ERROR",
+            )
             key_rotator.mark_key_failure(
                 channel["id"],
                 err_status,
@@ -317,11 +336,25 @@ def _build_sse_stream(
             if stream_cancelled and not first_recorded:
                 key_rotator.release_channel_quota(lease_id)
                 adaptive_engine.cancel_channel(channel["id"], model=model_name)
+                if row_id:
+                    smart_router.update_routing_outcome(
+                        row_id, "cancelled", failover_used=failover_used, final_model=model_name
+                    )
             elif proc.inline_error is not None:
                 in_code, in_body = proc.inline_error
                 key_rotator.release_channel_quota(lease_id)
                 adaptive_engine.release_channel(channel["id"], model_name, in_code)
-                telemetry_writer.record_error_log(channel, model_name, in_code, in_body)
+                err_cls = providers.classify_upstream_error(channel.get("type", 0), in_code, in_body).get(
+                    "error_class", "INLINE_ERROR"
+                )
+                telemetry_writer.record_error_log(
+                    channel,
+                    model_name,
+                    in_code,
+                    in_body,
+                    request_id=req_id,
+                    error_class=err_cls,
+                )
                 key_rotator.mark_key_failure(
                     channel["id"],
                     in_code,
@@ -338,11 +371,32 @@ def _build_sse_stream(
                     ttft_ms = elapsed * 1000.0
                     smart_router.record_success(model_name, ttft_ms)
                 p_toks, c_toks = proc.prompt_tokens, proc.completion_tokens
+                usage_est = False
+                if p_toks == 0 and c_toks == 0:
+                    p_toks = max(0, int(est_tokens or 0))
+                    c_toks = max(1, proc.output_chars // 4) if proc.output_chars > 0 else 0
+                    usage_est = p_toks > 0 or c_toks > 0
                 key_rotator.commit_channel_quota(lease_id, p_toks + c_toks)
                 adaptive_engine.release_channel(channel["id"], model_name, 200, ttft_ms)
-                telemetry_writer.record_request_log(
-                    model_name, channel, p_toks, c_toks, elapsed, True, token_name=token_name
-                )
+                out_label = "aborted" if stream_cancelled else "ok"
+                log_kwargs = {
+                    "token_name": token_name,
+                    "token_id": token_id,
+                    "request_id": req_id,
+                    "requested_model": requested_model,
+                    "ttft_ms": round(ttft_ms, 1) if ttft_ms is not None else None,
+                    "status_code": 200,
+                    "usage_estimated": usage_est,
+                    "outcome": out_label,
+                }
+                if stream_cancelled:
+                    telemetry_writer.record_request_log(
+                        model_name, channel, p_toks, c_toks, elapsed, True, **log_kwargs
+                    )
+                else:
+                    await telemetry_writer.record_request_log_async(
+                        model_name, channel, p_toks, c_toks, elapsed, True, **log_kwargs
+                    )
             try:
                 await resp.aclose()
             except Exception:
@@ -354,19 +408,34 @@ def _build_sse_stream(
 @router.post("/chat/completions")
 async def chat_completions(request: Request):
     """Direct multi-provider chat completions with key rotation and failover."""
+    req_id = getattr(request.state, "request_id", "") or logging_setup.get_request_id()
     try:
         raw_payload = await request.json()
     except Exception:
+        await telemetry_writer.record_error_log_async(
+            None, "unknown", 400, "Invalid JSON body", request_id=req_id, error_class="INVALID_REQUEST"
+        )
         return JSONResponse(
             status_code=400,
             content={"error": {"message": "Invalid JSON body", "type": "invalid_request_error"}},
         )
 
     clean_payload = sanitize_chat_payload(raw_payload)
-    allowed, token_name, auth_err = _authenticate_client_token(
-        request, clean_payload.get("model", "mdd-auto")
-    )
+    auth_res = _authenticate_client_token(request, clean_payload.get("model", "mdd-auto"))
+    if len(auth_res) == 4:
+        allowed, token_id, token_name, auth_err = auth_res
+    else:
+        allowed, token_name, auth_err = auth_res
+        token_id = None
     if not allowed:
+        await telemetry_writer.record_error_log_async(
+            None,
+            clean_payload.get("model", "mdd-auto"),
+            401,
+            auth_err,
+            request_id=req_id,
+            error_class="AUTH_ERROR",
+        )
         return JSONResponse(
             status_code=401,
             content={"error": {"message": auth_err, "type": "authentication_error"}},
@@ -378,6 +447,24 @@ async def chat_completions(request: Request):
         cached = _cache_get(ckey)
         if cached:
             c_body, c_model = cached
+            req_orig_model = clean_payload.get("model", "mdd-auto")
+            await telemetry_writer.record_request_log_async(
+                c_model,
+                None,
+                0,
+                0,
+                0.001,
+                False,
+                token_name=token_name,
+                token_id=token_id,
+                request_id=req_id,
+                requested_model=req_orig_model,
+                ttft_ms=1.0,
+                status_code=200,
+                cache_hit=True,
+                outcome="cache_hit",
+                channel_name_override="Response Cache",
+            )
             return Response(
                 content=c_body,
                 status_code=200,
@@ -478,6 +565,7 @@ async def chat_completions(request: Request):
 
     current_model = clean_payload["model"]
     tried_models: set[str] = set()
+    did_failover = False
     last_err_body = b""
     last_status = 503
     req_start = time.monotonic()
@@ -518,11 +606,14 @@ async def chat_completions(request: Request):
                 )
             )
             log.warning("[Failover] model %s -> %s", current_model, fallback)
-            if row_id:
-                smart_router.update_routing_outcome(row_id, "failover")
+            did_failover = True
             current_model = fallback
             clean_payload = {**clean_payload, "model": current_model}
             sticky_channel_id = None
+            if row_id:
+                smart_router.update_routing_outcome(
+                    row_id, "failover", failover_used=True, final_model=current_model
+                )
 
         tried_models.add(current_model)
         channels = key_rotator.get_healthy_channels_for_model(
@@ -559,8 +650,16 @@ async def chat_completions(request: Request):
                 f_body = fail.get("err_body", b"")
                 f_hdrs = fail.get("headers") or {}
                 failed_ids.add(f_ch["id"])
-                telemetry_writer.record_error_log(
-                    f_ch, current_model, f_status, f_body.decode("utf-8", errors="ignore")
+                err_cls = providers.classify_upstream_error(f_ch.get("type", 0), f_status, f_body).get(
+                    "error_class", "UPSTREAM_ERROR"
+                )
+                await telemetry_writer.record_error_log_async(
+                    f_ch,
+                    current_model,
+                    f_status,
+                    f_body.decode("utf-8", errors="ignore"),
+                    request_id=req_id,
+                    error_class=err_cls,
                 )
                 if f_status == 413:
                     quota_tracker.record_error(
@@ -610,7 +709,9 @@ async def chat_completions(request: Request):
                 session_engine.record_session_success(session_id, current_model, win_ch["id"])
                 smart_router.record_success(current_model, ttft_ms)
                 if row_id:
-                    smart_router.update_routing_outcome(row_id, "success")
+                    smart_router.update_routing_outcome(
+                        row_id, "success", failover_used=did_failover, final_model=current_model
+                    )
 
                 return StreamingResponse(
                     _build_sse_stream(
@@ -623,6 +724,12 @@ async def chat_completions(request: Request):
                         first_chunk=first_chunk,
                         ait=win_ait,
                         first_ttft_ms=ttft_ms,
+                        est_tokens=est_tokens,
+                        token_id=token_id,
+                        request_id=req_id,
+                        requested_model=original_model,
+                        row_id=row_id,
+                        failover_used=did_failover,
                     ),
                     media_type="text/event-stream",
                     headers={
@@ -646,6 +753,17 @@ async def chat_completions(request: Request):
                     f_hdrs = race_res.get("headers") or {}
                     failures = [race_res]
                     failed_ids.add(fail_ch["id"])
+                    err_cls = providers.classify_upstream_error(fail_ch.get("type", 0), st_code, f_body).get(
+                        "error_class", "UPSTREAM_ERROR"
+                    )
+                    await telemetry_writer.record_error_log_async(
+                        fail_ch,
+                        current_model,
+                        st_code,
+                        f_body.decode("utf-8", errors="ignore"),
+                        request_id=req_id,
+                        error_class=err_cls,
+                    )
                     if st_code == 413:
                         quota_tracker.record_error(
                             fail_ch["id"],
@@ -673,7 +791,9 @@ async def chat_completions(request: Request):
                     channels = []
                 elif all(not _should_retry(f.get("status", 502)) for f in failures):
                     if row_id:
-                        smart_router.update_routing_outcome(row_id, "error")
+                        smart_router.update_routing_outcome(
+                            row_id, "error", failover_used=did_failover, final_model=current_model
+                        )
                     return Response(
                         content=last_err_body,
                         status_code=last_status,
@@ -729,7 +849,14 @@ async def chat_completions(request: Request):
                         provider_type=ch.get("type", 0),
                         quota_scope=ch.get("quota_scope"),
                     )
-                    telemetry_writer.record_error_log(ch, current_model, err_status, err_msg)
+                    await telemetry_writer.record_error_log_async(
+                        ch,
+                        current_model,
+                        err_status,
+                        err_msg,
+                        request_id=req_id,
+                        error_class="TIMEOUT" if err_status == 504 else "TRANSPORT_ERROR",
+                    )
                     last_status = err_status
                     last_err_body = err_msg.encode("utf-8")
                     continue
@@ -744,8 +871,16 @@ async def chat_completions(request: Request):
                     adaptive_engine.release_channel(ch["id"], current_model, upstream_resp.status_code)
                     last_err_body = err_body
                     last_status = upstream_resp.status_code
-                    telemetry_writer.record_error_log(
-                        ch, current_model, upstream_resp.status_code, err_body.decode("utf-8", errors="ignore")
+                    err_cls = providers.classify_upstream_error(
+                        ch.get("type", 0), upstream_resp.status_code, err_body
+                    ).get("error_class", "UPSTREAM_ERROR")
+                    await telemetry_writer.record_error_log_async(
+                        ch,
+                        current_model,
+                        upstream_resp.status_code,
+                        err_body.decode("utf-8", errors="ignore"),
+                        request_id=req_id,
+                        error_class=err_cls,
                     )
                     if upstream_resp.status_code == 413:
                         quota_tracker.record_error(
@@ -776,8 +911,21 @@ async def chat_completions(request: Request):
                     await upstream_resp.aclose()
                     key_rotator.release_channel_quota(lease_id)
                     adaptive_engine.release_channel(ch["id"], current_model, upstream_resp.status_code)
+                    err_cls = providers.classify_upstream_error(
+                        ch.get("type", 0), upstream_resp.status_code, err_body
+                    ).get("error_class", "CLIENT_ERROR")
+                    await telemetry_writer.record_error_log_async(
+                        ch,
+                        current_model,
+                        upstream_resp.status_code,
+                        err_body.decode("utf-8", errors="ignore"),
+                        request_id=req_id,
+                        error_class=err_cls or "CLIENT_ERROR",
+                    )
                     if row_id:
-                        smart_router.update_routing_outcome(row_id, "error")
+                        smart_router.update_routing_outcome(
+                            row_id, "error", failover_used=did_failover, final_model=current_model
+                        )
                     return Response(
                         content=err_body,
                         status_code=upstream_resp.status_code,
@@ -800,10 +948,25 @@ async def chat_completions(request: Request):
                 )
                 session_engine.record_session_success(session_id, current_model, ch["id"])
                 if row_id:
-                    smart_router.update_routing_outcome(row_id, "success")
+                    smart_router.update_routing_outcome(
+                        row_id, "success", failover_used=did_failover, final_model=current_model
+                    )
 
                 return StreamingResponse(
-                    _build_sse_stream(upstream_resp, ch, current_model, t_req, lease_id, token_name),
+                    _build_sse_stream(
+                        upstream_resp,
+                        ch,
+                        current_model,
+                        t_req,
+                        lease_id,
+                        token_name,
+                        est_tokens=est_tokens,
+                        token_id=token_id,
+                        request_id=req_id,
+                        requested_model=original_model,
+                        row_id=row_id,
+                        failover_used=did_failover,
+                    ),
                     media_type="text/event-stream",
                     headers={
                         "Cache-Control": "no-cache",
@@ -827,6 +990,9 @@ async def chat_completions(request: Request):
                 est_tokens=est_tokens,
                 timeout=attempt_timeout,
                 token_name=token_name,
+                token_id=token_id,
+                requested_model=original_model,
+                request_id=req_id,
                 log_request=True,
                 log_error=True,
                 update_router_stats=True,
@@ -841,7 +1007,9 @@ async def chat_completions(request: Request):
 
             if not res.ok:
                 if row_id:
-                    smart_router.update_routing_outcome(row_id, "error")
+                    smart_router.update_routing_outcome(
+                        row_id, "error", failover_used=did_failover, final_model=current_model
+                    )
                 return Response(
                     content=res.body,
                     status_code=res.status_code,
@@ -853,7 +1021,9 @@ async def chat_completions(request: Request):
             if ckey:
                 _cache_set(ckey, res.body, current_model)
             if row_id:
-                smart_router.update_routing_outcome(row_id, "success")
+                smart_router.update_routing_outcome(
+                    row_id, "success", failover_used=did_failover, final_model=current_model
+                )
 
             return Response(
                 content=res.body,
@@ -877,7 +1047,9 @@ async def chat_completions(request: Request):
             break
 
     if row_id:
-        smart_router.update_routing_outcome(row_id, "all_failed")
+        smart_router.update_routing_outcome(
+            row_id, "all_failed", failover_used=did_failover, final_model=current_model
+        )
 
     return JSONResponse(
         status_code=last_status or 503,

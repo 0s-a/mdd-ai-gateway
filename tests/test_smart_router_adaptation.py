@@ -50,13 +50,6 @@ class TestSmartRouterAndPerModelAdaptation(unittest.IsolatedAsyncioTestCase):
         quota_tracker.clear_memory_state()
         quota_tracker._hydrated_db_path = None
         settings_store._CACHE = None
-        if smart_router._routing_conn is not None:
-            try:
-                smart_router._routing_conn.close()
-            except Exception:
-                pass
-            smart_router._routing_conn = None
-            smart_router._routing_db_path = None
         self._db_patch.stop()
         self._tmpdir.cleanup()
 

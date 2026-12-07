@@ -64,7 +64,7 @@ class TestPhase1CoreHelpers(unittest.TestCase):
         adapted = upstream_client.adapt_payload_for_provider(p_stream, 24)
         self.assertEqual(adapted.get("stream_options"), {"include_usage": True})
 
-        # Preserves explicit stream_options
+        # Enforces include_usage=True on streaming requests for Gemini/Groq/OpenRouter telemetry
         p_explicit = {
             "model": "gemini-3.5-flash",
             "stream": True,
@@ -73,7 +73,7 @@ class TestPhase1CoreHelpers(unittest.TestCase):
         }
         self.assertEqual(
             upstream_client.adapt_payload_for_provider(p_explicit, 24).get("stream_options"),
-            {"include_usage": False},
+            {"include_usage": True},
         )
 
         # Appends minimal user turn instead of popping substantive assistant text
