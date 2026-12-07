@@ -208,8 +208,10 @@ def adapt_payload_for_provider(
         # Google Gemini OpenAI endpoint rejects several OpenAI-specific fields
         for field in _GEMINI_UNSUPPORTED_FIELDS:
             adapted.pop(field, None)
-        if "max_completion_tokens" in adapted and "max_tokens" not in adapted:
-            adapted["max_tokens"] = adapted.pop("max_completion_tokens")
+        mct = adapted.pop("max_completion_tokens", None)
+        if isinstance(mct, int) and mct > 0:
+            cur_mt = adapted.get("max_tokens")
+            adapted["max_tokens"] = min(int(cur_mt), mct) if isinstance(cur_mt, int) else mct
     elif channel_type == 1:
         if isinstance(adapted.get("max_tokens"), int) and adapted["max_tokens"] > 8192:
             adapted["max_tokens"] = 8192

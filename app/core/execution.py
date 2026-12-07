@@ -56,8 +56,14 @@ def apply_output_cap(payload: dict, channel: dict, model_id: str) -> dict:
     if not cap or cap <= 0:
         return payload
     out = dict(payload)
-    cur = out.get("max_tokens")
-    out["max_tokens"] = min(int(cur), cap) if isinstance(cur, int) else cap
+    cur_mt = out.get("max_tokens")
+    cur_mct = out.get("max_completion_tokens")
+    if isinstance(cur_mt, int):
+        out["max_tokens"] = min(cur_mt, cap)
+    elif isinstance(cur_mct, int):
+        out["max_completion_tokens"] = min(cur_mct, cap)
+    else:
+        out["max_tokens"] = cap
     return out
 
 

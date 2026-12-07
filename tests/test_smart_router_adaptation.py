@@ -153,6 +153,31 @@ class TestSmartRouterAndPerModelAdaptation(unittest.IsolatedAsyncioTestCase):
         finally:
             await app.state.http_client.aclose()
 
+    def test_06_sync_opencode_prunes_quarantined_and_adds_dart_lsp(self):
+        from scripts.sync_opencode import sync_config_dict
+
+        cfg = {
+            "provider": {
+                "mdd-gateway": {
+                    "options": {"baseURL": "http://localhost:7171/v1"},
+                    "models": {"gemini-3.8-flash": {"name": "Old"}, "google/gemma-4-31b-it:free": {"name": "Old2"}},
+                }
+            }
+        }
+        updated, stats = sync_config_dict(
+            cfg,
+            gateway_models=[{"id": "mdd-auto"}, {"id": "mdd-coder"}, {"id": "gemini-4-hydrogen"}],
+            catalog_rows=[{"id": "gemini-4-hydrogen", "display_name": "Gemini 4 Hydrogen", "provider": "Google Gemini", "endpoint_kind": "chat", "context_window": 1048576, "max_output_tokens": 65536, "status": "active"}],
+        )
+        models = updated["provider"]["mdd-gateway"]["models"]
+        self.assertNotIn("gemini-3.8-flash", models)
+        self.assertNotIn("google/gemma-4-31b-it:free", models)
+        self.assertIn("mdd-auto", models)
+        self.assertIn("gemini-4-hydrogen", models)
+        self.assertEqual(models["gemini-4-hydrogen"]["limit"]["output"], 16384)
+        self.assertIn("dart", updated["lsp"])
+        self.assertIn("gemini-3.8-flash", stats["removed"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -142,6 +142,27 @@ class TestPhase1CoreHelpers(unittest.TestCase):
         self.assertEqual(snap_after["concurrency_limit"], init_limit)
         self.assertEqual(adaptive_engine.get_adaptive_snapshot()["tracked_arms"], 0)
 
+    def test_04b_gemini_never_receives_both_max_tokens_and_max_completion_tokens(self):
+        from app.core import execution
+
+        ch = {"id": 99109, "type": 24, "model_limits": {"gemini-3.5-flash-lite": {"max_output_cap": 8192}}}
+        raw = {"model": "gemini-3.5-flash-lite", "max_completion_tokens": 12000, "messages": [{"role": "user", "content": "hi"}]}
+        capped = execution.apply_output_cap(raw, ch, "gemini-3.5-flash-lite")
+        self.assertNotIn("max_tokens", capped)
+        self.assertEqual(capped["max_completion_tokens"], 8192)
+
+        adapted = upstream_client.adapt_payload_for_provider(capped, 24)
+        self.assertNotIn("max_completion_tokens", adapted)
+        self.assertEqual(adapted["max_tokens"], 8192)
+
+        # Even if both were explicitly passed by a client, Gemini only receives min(max_tokens, mct)
+        both = upstream_client.adapt_payload_for_provider(
+            {"model": "gemini-3.5-flash-lite", "max_tokens": 4096, "max_completion_tokens": 2048, "messages": [{"role": "user", "content": "hi"}]},
+            24,
+        )
+        self.assertNotIn("max_completion_tokens", both)
+        self.assertEqual(both["max_tokens"], 2048)
+
 
 class TestPhase1AsyncReliability(unittest.IsolatedAsyncioTestCase):
     def setUp(self):

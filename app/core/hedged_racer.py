@@ -88,7 +88,13 @@ async def _open_and_read_first_chunk(
     if cap and cap > 0:
         send_payload = dict(payload)
         cur_max = send_payload.get("max_tokens")
-        send_payload["max_tokens"] = min(int(cur_max), cap) if isinstance(cur_max, int) else cap
+        cur_mct = send_payload.get("max_completion_tokens")
+        if isinstance(cur_max, int):
+            send_payload["max_tokens"] = min(cur_max, cap)
+        elif isinstance(cur_mct, int):
+            send_payload["max_completion_tokens"] = min(cur_mct, cap)
+        else:
+            send_payload["max_tokens"] = cap
 
     resp = None
     try:
