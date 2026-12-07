@@ -29,7 +29,7 @@
 
         <!-- Right Action Buttons -->
         <div class="flex items-center gap-3">
-            <button @click="activity.liveTail = !activity.liveTail" :class="activity.liveTail ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' : 'border-borderline bg-surface text-zinc-300'" class="px-3 py-1.5 rounded-md border text-xs font-mono flex items-center gap-2 transition-colors">
+            <button @click="toggleLiveTail()" :class="activity.liveTail ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' : 'border-borderline bg-surface text-zinc-300'" class="px-3 py-1.5 rounded-md border text-xs font-mono flex items-center gap-2 transition-colors">
                 <span class="w-2 h-2 rounded-full" :class="activity.liveTail ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-500'"></span>
                 <span x-text="t('act_live_tail')"></span>
             </button>
@@ -72,13 +72,20 @@
                 <option value="failover" x-text="t('act_mode_failover')"></option>
             </select>
 
-            <!-- Errors code -->
-            <select x-show="activity.tab === 'errors'" x-model="activity.errorCode" @change="refreshActivity(1)" class="bg-canvas border border-borderline rounded-md px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
-                <option value="all" x-text="t('act_err_all')"></option>
-                <option value="429" x-text="t('act_err_429')"></option>
-                <option value="5xx" x-text="t('act_err_5xx')"></option>
-                <option value="4xx" x-text="t('act_err_4xx')"></option>
-            </select>
+            <!-- Errors code & severity -->
+            <div x-show="activity.tab === 'errors'" class="flex items-center gap-2">
+                <select x-model="activity.errorCode" @change="refreshActivity(1)" class="bg-canvas border border-borderline rounded-md px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
+                    <option value="all" x-text="t('act_err_all')"></option>
+                    <option value="429" x-text="t('act_err_429')"></option>
+                    <option value="5xx" x-text="t('act_err_5xx')"></option>
+                    <option value="4xx" x-text="t('act_err_4xx')"></option>
+                </select>
+                <select x-model="activity.errorSeverity" @change="refreshActivity(1)" class="bg-canvas border border-borderline rounded-md px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
+                    <option value="all" x-text="t('act_sev_all')"></option>
+                    <option value="terminal" x-text="t('act_sev_terminal')"></option>
+                    <option value="recovered" x-text="t('act_sev_recovered')"></option>
+                </select>
+            </div>
 
             <!-- Routing outcome -->
             <select x-show="activity.tab === 'routing'" x-model="activity.routingOutcome" @change="refreshActivity(1)" class="bg-canvas border border-borderline rounded-md px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-semiblue">
@@ -244,6 +251,7 @@
                         <th class="p-3.5 text-start" x-text="t('act_col_model')"></th>
                         <th class="p-3.5 text-start" x-text="t('act_col_channel')"></th>
                         <th class="p-3.5 text-start" x-text="t('act_col_code')"></th>
+                        <th class="p-3.5 text-start" x-text="t('act_col_severity')"></th>
                         <th class="p-3.5 text-start" x-text="t('act_col_msg')"></th>
                     </tr>
                 </thead>
@@ -255,6 +263,10 @@
                             <td class="p-3.5 text-zinc-400 font-sans max-w-[180px] truncate" :title="err.channel" x-text="err.channel || '--'"></td>
                             <td class="p-3.5 whitespace-nowrap">
                                 <span class="px-2 py-0.5 rounded font-bold" :class="Number(err.status_code) === 429 ? 'bg-amber-500/20 text-amber-300' : 'bg-red-500/20 text-red-300'" x-text="err.status_code || 500"></span>
+                            </td>
+                            <td class="p-3.5 whitespace-nowrap">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold" :class="err.is_terminal ? 'bg-red-500/20 text-red-300 border border-red-500/30' : 'bg-amber-500/15 text-amber-300 border border-amber-500/25'" x-text="err.is_terminal ? t('act_err_terminal') : t('act_err_recovered')"></span>
+                                <span x-show="(err.duration_ms || 0) > 0" class="text-[10px] text-zinc-500 ms-1 tabular-nums" x-text="`${Math.round(err.duration_ms)}ms`"></span>
                             </td>
                             <td class="p-3.5 text-zinc-400 max-w-[260px] truncate" :title="err.message" x-text="err.message || '--'"></td>
                         </tr>

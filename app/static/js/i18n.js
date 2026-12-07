@@ -354,7 +354,17 @@ window.MDD_I18N = {
     toast_tok_toggled: "تم تبديل حالة مفتاح الوصول بنجاح",
     toast_tok_deleted: "تم حذف مفتاح الوصول بنجاح",
     err_name_required: "اسم القناة أو التطبيق مطلوب",
-    err_key_required: "مفتاح API مطلوب"
+    err_key_required: "مفتاح API مطلوب",
+    act_sev_all: "كل الأخطاء",
+    act_sev_terminal: "حرجة (وصلت للعميل)",
+    act_sev_recovered: "عابرة (تم إنقاذها)",
+    act_err_terminal: "فشل حرج",
+    act_err_recovered: "تم إنقاذه",
+    act_col_severity: "التأثير",
+    trace_step_attempts: "التسلسل الزمني للمحاولات",
+    set_clear_all_logs: "تصفير جميع السجلات",
+    confirm_clear_all_logs: "هل أنت متأكد من مسح جميع سجلات الطلبات والأخطاء والتوجيه؟ لا يمكن التراجع.",
+    toast_all_logs_cleared: "تم تصفير جميع السجلات بنجاح"
   },
   en: {
     brand: "MDD AI Gateway",
@@ -711,6 +721,16 @@ window.MDD_I18N = {
     toast_tok_toggled: "Access token status toggled successfully",
     toast_tok_deleted: "Access token deleted successfully",
     err_name_required: "Channel or application name is required",
-    err_key_required: "API key is required"
+    err_key_required: "API key is required",
+    act_sev_all: "All Errors",
+    act_sev_terminal: "Terminal (Client Failed)",
+    act_sev_recovered: "Recovered (Retries)",
+    act_err_terminal: "Terminal",
+    act_err_recovered: "Recovered",
+    act_col_severity: "Impact",
+    trace_step_attempts: "Attempt Waterfall",
+    set_clear_all_logs: "Clear All Logs",
+    confirm_clear_all_logs: "Are you sure you want to delete all request, error, and routing logs? This cannot be undone.",
+    toast_all_logs_cleared: "All telemetry logs cleared successfully"
   }
 };

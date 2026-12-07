@@ -243,14 +243,40 @@
                                 </template>
                             </div>
 
-                            <!-- 2. Upstream Errors -->
+                            <!-- 2. Attempt Waterfall Timeline -->
+                            <div class="space-y-3" x-show="(traceDrawer.data.attempts || []).length > 0">
+                                <div class="text-zinc-400 font-semibold uppercase tracking-wider text-[11px]" x-text="t('trace_step_attempts')"></div>
+                                <div class="space-y-2">
+                                    <template x-for="(att, idx) in (traceDrawer.data.attempts || [])" :key="att.id || idx">
+                                        <div class="bg-surface border border-borderline rounded-lg p-3 space-y-1.5">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <div class="flex items-center gap-2 min-w-0">
+                                                    <span class="px-1.5 py-0.5 rounded bg-elevated text-zinc-400 text-[10px]" x-text="`#${att.attempt_no}`"></span>
+                                                    <span class="text-zinc-200 font-semibold truncate" x-text="att.model"></span>
+                                                    <span class="text-zinc-500 text-[10px] truncate" x-text="att.channel"></span>
+                                                </div>
+                                                <span class="px-2 py-0.5 rounded text-[10px] font-bold shrink-0" :class="att.outcome === 'ok' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'" x-text="att.status_code || att.outcome"></span>
+                                            </div>
+                                            <div class="flex items-center justify-between text-[10px] text-zinc-400">
+                                                <span x-text="att.stage + (att.error_class ? ' · ' + att.error_class : '')"></span>
+                                                <span class="tabular-nums" x-text="`${att.duration_ms || 0}ms${att.ttft_ms ? ' (TTFT ' + att.ttft_ms + 'ms)' : ''}`"></span>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <!-- 3. Upstream Errors -->
                             <div class="space-y-3" x-show="(traceDrawer.data.errors || []).length > 0">
                                 <div class="text-red-400 font-semibold uppercase tracking-wider text-[11px]" x-text="t('trace_step_errors')"></div>
                                 <template x-for="(err, idx) in (traceDrawer.data.errors || [])" :key="err.id || idx">
                                     <div class="bg-red-500/10 border border-red-500/30 rounded-lg p-3 space-y-1.5 text-red-200">
-                                        <div class="flex items-center justify-between">
-                                            <span class="font-bold" x-text="`${err.model} (${err.channel || '--'})`"></span>
-                                            <span class="px-2 py-0.5 rounded bg-red-500/20 text-red-300 font-bold" x-text="err.status_code"></span>
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="font-bold truncate" x-text="`${err.model} (${err.channel || '--'})`"></span>
+                                            <div class="flex items-center gap-1.5 shrink-0">
+                                                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold" :class="err.is_terminal ? 'bg-red-600/30 text-red-200' : 'bg-amber-500/20 text-amber-300'" x-text="err.is_terminal ? t('act_err_terminal') : t('act_err_recovered')"></span>
+                                                <span class="px-2 py-0.5 rounded bg-red-500/20 text-red-300 font-bold" x-text="err.status_code"></span>
+                                            </div>
                                         </div>
                                         <div class="text-zinc-300 break-words" x-text="err.message"></div>
                                     </div>

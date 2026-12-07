@@ -3,11 +3,13 @@ Dashboard API Router: Telemetry, Playground, Channels CRUD + Test,
 API Tokens management, and Live Gateway Settings.
 """
 
+import asyncio
 import hashlib
+import json
 import secrets
 import time
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from app.core import (
@@ -132,8 +134,42 @@ async def api_errors(
     provider: str = "all",
     date: str | None = None,
     q: str = "",
+    severity: str = "all",
 ):
-    return JSONResponse(get_errors_paginated(page=page, limit=limit, code=code, provider=provider, date_str=date, q=q))
+    return JSONResponse(
+        get_errors_paginated(page=page, limit=limit, code=code, provider=provider, date_str=date, q=q, severity=severity)
+    )
+
+
+@router.get("/logs/stream")
+async def api_logs_stream(request: Request):
+    """Server-Sent Events delta notifier for real-time Activity Live Tail."""
+    from app.core.logs_query import get_telemetry_stream_cursor
+
+    async def _event_gen():
+        last_l, last_e, last_r = await asyncio.to_thread(get_telemetry_stream_cursor)
+        yield f"event: ready\ndata: {json.dumps({'logs_id': last_l, 'errors_id': last_e, 'routing_id': last_r})}\n\n"
+        ticks = 0
+        try:
+            while ticks < 2400:
+                if await request.is_disconnected():
+                    break
+                await asyncio.sleep(1.5)
+                ticks += 1
+                cur_l, cur_e, cur_r = await asyncio.to_thread(get_telemetry_stream_cursor)
+                if cur_l != last_l or cur_e != last_e or cur_r != last_r:
+                    last_l, last_e, last_r = cur_l, cur_e, cur_r
+                    yield f"event: update\ndata: {json.dumps({'logs_id': cur_l, 'errors_id': cur_e, 'routing_id': cur_r})}\n\n"
+                elif ticks % 10 == 0:
+                    yield "event: ping\ndata: {}\n\n"
+        except asyncio.CancelledError:
+            pass
+
+    return StreamingResponse(
+        _event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get("/routing-logs")
@@ -539,3 +575,9 @@ async def api_clear_errors():
         deleted = cur.rowcount
         conn.commit()
     return JSONResponse({"status": "cleared", "deleted_rows": deleted})
+
+
+@router.delete("/logs")
+async def api_clear_all_logs():
+    stats = telemetry_writer.clear_all_logs()
+    return JSONResponse({"status": "cleared", **stats})

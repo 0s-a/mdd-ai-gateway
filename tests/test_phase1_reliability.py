@@ -155,8 +155,14 @@ class TestPhase1AsyncReliability(unittest.IsolatedAsyncioTestCase):
         hedged_racer._hedged_ts.clear()
         self._prev_http_client = getattr(app.state, "http_client", None)
         app.state.http_client = MagicMock()
+        self._att_patch = patch.object(v1.telemetry_writer, "record_attempt", MagicMock())
+        self._term_patch = patch.object(v1.telemetry_writer, "mark_last_error_terminal", MagicMock())
+        self._att_patch.start()
+        self._term_patch.start()
 
     def tearDown(self):
+        self._term_patch.stop()
+        self._att_patch.stop()
         for cid in self._test_cids:
             adaptive_engine._aimd_by_channel.pop(cid, None)
             quota_tracker.reset_runtime_states(channel_id=cid, include_daily=True)

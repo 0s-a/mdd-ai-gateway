@@ -70,8 +70,13 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
         "completion_tokens_today": 0,
         "total_tokens_today": 0,
         "avg_latency_sec": 0.0,
+        "p50_latency_sec": 0.0,
+        "p95_latency_sec": 0.0,
         "saved_usd_today": 0.0,
         "success_rate": 100.0,
+        "first_try_success_pct": 100.0,
+        "terminal_errors_today": 0,
+        "channel_retries_today": 0,
         "active_channels": 0,
         "total_channels": 0,
         "groq_tpm_used": 0,
@@ -344,11 +349,40 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
             saved_today = sum(_calc_model_cost(r[0], r[1], r[2]) for r in cur.fetchall())
             telemetry["saved_usd_today"] = round(saved_today, 4)
 
-            errors_today = cur.execute("""
-                SELECT COUNT(*) FROM error_logs
+            errors_today, term_errs_today, recov_errs_today = cur.execute("""
+                SELECT COUNT(*),
+                       COALESCE(SUM(CASE WHEN COALESCE(is_terminal, 0) = 1 THEN 1 ELSE 0 END), 0),
+                       COALESCE(SUM(CASE WHEN COALESCE(is_terminal, 0) = 0 THEN 1 ELSE 0 END), 0)
+                FROM error_logs
                 WHERE created_at >= strftime('%s', 'now', 'localtime', 'start of day', 'utc')
-            """).fetchone()[0] or 0
-            telemetry["errors_today"] = errors_today
+            """).fetchone()
+            telemetry["errors_today"] = errors_today or 0
+            telemetry["terminal_errors_today"] = term_errs_today or 0
+            telemetry["channel_retries_today"] = recov_errs_today or 0
+
+            # Percentiles (p50 / p95) and first-try success ratio today
+            lat_rows = cur.execute("""
+                SELECT use_time FROM logs
+                WHERE created_at >= strftime('%s', 'now', 'localtime', 'start of day', 'utc')
+                  AND use_time > 0
+                ORDER BY use_time ASC
+            """).fetchall()
+            if lat_rows:
+                lats = [float(r[0]) for r in lat_rows]
+                telemetry["p50_latency_sec"] = round(lats[len(lats) // 2], 2)
+                p95_idx = min(len(lats) - 1, int(len(lats) * 0.95))
+                telemetry["p95_latency_sec"] = round(lats[p95_idx], 2)
+
+            rt_tot_today, rt_fo_today = cur.execute("""
+                SELECT COUNT(*),
+                       COALESCE(SUM(CASE WHEN failover_used = 1 THEN 1 ELSE 0 END), 0)
+                FROM routing_log
+                WHERE ts >= strftime('%s', 'now', 'localtime', 'start of day', 'utc')
+                  AND outcome IN ('success', 'failover')
+            """).fetchone()
+            if rt_tot_today:
+                direct_ok = max(0, (rt_tot_today or 0) - (rt_fo_today or 0))
+                telemetry["first_try_success_pct"] = round((direct_ok / rt_tot_today) * 100, 1)
 
         # Accurate Groq TPM from active Groq channels in QuotaTracker matrix + 60s usage
         groq_tpm_limit = 0
@@ -397,8 +431,8 @@ async def get_live_metrics(client: httpx.AsyncClient) -> dict:
         telemetry["db_error"] = str(exc)
 
     total_reqs = telemetry["req_count_today"]
-    errors_today = telemetry.get("errors_today", 0)
-    telemetry["success_rate"] = 100.0 if (total_reqs + errors_today) == 0 else round((total_reqs / (total_reqs + errors_today)) * 100, 1)
+    term_errors_today = telemetry.get("terminal_errors_today", 0)
+    telemetry["success_rate"] = 100.0 if (total_reqs + term_errors_today) == 0 else round((total_reqs / (total_reqs + term_errors_today)) * 100, 1)
 
     preferred_order = ["Google Gemini", "Groq Cloud", "OpenRouter"]
     ordered_providers = {}

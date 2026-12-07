@@ -389,3 +389,122 @@ class TestLoggingAndObservability(unittest.IsolatedAsyncioTestCase):
         node3 = next(n for n in mon["nodes"] if n["id"] == 3)
         self.assertEqual(node3["current_user"], "anonymous")
         self.assertTrue(any(u["user"] == "anonymous" for u in mon["active_users"]))
+
+    async def test_09_terminal_vs_recovered_error_filtering_and_success_rate(self):
+        telemetry_writer.record_request_log(
+            "gemini-3.5-flash-lite",
+            {"id": 4, "name": "[Gemini #02] acct4"},
+            100,
+            50,
+            1.5,
+            False,
+            request_id="req-ok-recov",
+            requested_model="mdd-coder",
+        )
+        telemetry_writer.record_error_log(
+            {"id": 3, "name": "[Gemini #01] acct3"},
+            "gemini-4-hydrogen",
+            503,
+            "Transient 503",
+            request_id="req-ok-recov",
+            error_class="UPSTREAM_CONGESTION",
+            is_terminal=False,
+            stage="hedged_race",
+            duration_ms=412.5,
+        )
+        telemetry_writer.record_error_log(
+            {"id": 3, "name": "[Gemini #01] acct3"},
+            "gemini-3.6-flash",
+            504,
+            "ReadTimeout",
+            request_id="req-term-1",
+            error_class="TIMEOUT",
+            is_terminal=False,
+            stage="sequential",
+            duration_ms=20001.0,
+        )
+        telemetry_writer.mark_last_error_terminal("req-term-1")
+
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            r_all = await client.get("/api/errors?severity=all")
+            r_term = await client.get("/api/errors?severity=terminal")
+            r_recov = await client.get("/api/errors?severity=recovered")
+            r_status = await client.get("/api/status")
+
+        self.assertEqual(r_all.json()["total"], 2)
+        self.assertEqual(r_all.json()["summary"]["terminal_errors"], 1)
+        self.assertEqual(r_all.json()["summary"]["recovered_errors"], 1)
+        self.assertEqual(r_term.json()["total"], 1)
+        self.assertEqual(r_term.json()["items"][0]["request_id"], "req-term-1")
+        self.assertTrue(r_term.json()["items"][0]["is_terminal"])
+        self.assertEqual(r_recov.json()["total"], 1)
+        self.assertEqual(r_recov.json()["items"][0]["request_id"], "req-ok-recov")
+        self.assertEqual(r_recov.json()["items"][0]["duration_ms"], 412.5)
+
+        telem = r_status.json()["telemetry"]
+        # 1 success vs 1 terminal error => 50.0% (NOT counting recovered retry error!)
+        self.assertEqual(telem["terminal_errors_today"], 1)
+        self.assertEqual(telem["channel_retries_today"], 1)
+        self.assertEqual(telem["success_rate"], 50.0)
+        self.assertEqual(telem["p50_latency_sec"], 1.5)
+        self.assertEqual(telem["p95_latency_sec"], 1.5)
+
+    async def test_10_request_attempts_waterfall_trace_and_clear_all(self):
+        telemetry_writer.record_attempt(
+            "req-wf-1",
+            1,
+            "hedged_race",
+            "gemini-4-hydrogen",
+            {"id": 3, "name": "[Gemini #01] acct3"},
+            status_code=503,
+            error_class="UPSTREAM_CONGESTION",
+            outcome="error",
+            duration_ms=1250.0,
+        )
+        telemetry_writer.record_attempt(
+            "req-wf-1",
+            2,
+            "sequential",
+            "gemini-3.5-flash-lite",
+            {"id": 4, "name": "[Gemini #02] acct4"},
+            status_code=200,
+            outcome="ok",
+            ttft_ms=820.0,
+            duration_ms=2150.0,
+        )
+
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            r_trace = await client.get("/api/trace/req-wf-1")
+            self.assertEqual(r_trace.status_code, 200)
+            tr = r_trace.json()
+            self.assertTrue(tr["found"])
+            self.assertEqual(len(tr["attempts"]), 2)
+            self.assertEqual(tr["attempts"][0]["attempt_no"], 1)
+            self.assertEqual(tr["attempts"][1]["outcome"], "ok")
+            self.assertEqual(tr["attempts"][1]["ttft_ms"], 820.0)
+
+            r_clear = await client.delete("/api/logs")
+            self.assertEqual(r_clear.status_code, 200)
+            self.assertGreaterEqual(r_clear.json()["attempts_deleted"], 2)
+
+    def test_11_rotating_jsonl_logger_writes_redacted_json(self):
+        import logging
+        import tempfile
+        from pathlib import Path
+        from app.core import logging_setup
+
+        with tempfile.TemporaryDirectory() as tmp:
+            jpath = Path(tmp) / "gw.jsonl"
+            with patch.dict("os.environ", {"MDD_JSON_LOG_FILE": str(jpath)}):
+                logging_setup.configure_logging("INFO", force=True)
+                logging.getLogger("test_json").info("secret leaked gsk_1234567890abcdef1234567890abcdef here")
+                for h in list(logging.getLogger().handlers):
+                    if getattr(h, "_mdd_jsonl", False):
+                        h.flush()
+                        h.close()
+                        logging.getLogger().removeHandler(h)
+            logging_setup._CONFIGURED = False
+            logging_setup.configure_logging("INFO", force=True)
+
+            lines = [json.loads(line) for line in jpath.read_text(encoding="utf-8").splitlines() if line.strip()]
+            self.assertTrue(any("[REDACTED_SECRET]" in row["message"] and "gsk_" not in row["message"] for row in lines))

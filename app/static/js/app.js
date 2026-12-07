@@ -13,6 +13,7 @@ function controlPlane(initialView = 'overview', initialTab = '') {
     copiedKey: '',
     _statusTimer: null,
     _tailTimer: null,
+    _liveEventSource: null,
     isPageVisible: true,
     fmt: window.MDD_FMT,
 
@@ -23,6 +24,7 @@ function controlPlane(initialView = 'overview', initialTab = '') {
       date: '',
       mode: 'all',
       errorCode: 'all',
+      errorSeverity: 'all',
       routingOutcome: 'all',
       sortCol: 'id',
       sortDir: 'desc',
@@ -262,15 +264,56 @@ function controlPlane(initialView = 'overview', initialTab = '') {
       }, 8000);
 
       this._tailTimer = setInterval(() => {
-        if (this.isPageVisible && this.currentView === 'activity' && this.activity.liveTail) {
+        if (this.isPageVisible && this.currentView === 'activity' && this.activity.liveTail && !this._liveEventSource) {
           this.refreshActivity(this.activity.page || 1);
         }
       }, 5000);
     },
 
+    toggleLiveTail() {
+      this.activity.liveTail = !this.activity.liveTail;
+      if (this.activity.liveTail) {
+        this._startLiveStream();
+      } else {
+        this._stopLiveStream();
+      }
+    },
+
+    _startLiveStream() {
+      this._stopLiveStream();
+      if (typeof EventSource === 'undefined') return;
+      try {
+        const es = new EventSource('/api/logs/stream');
+        es.addEventListener('update', () => {
+          if (this.isPageVisible && this.currentView === 'activity' && this.activity.liveTail) {
+            this.refreshActivity(this.activity.page || 1, { syncCounts: true });
+          }
+        });
+        es.onerror = () => {
+          // Allow automatic browser reconnect; fallback timer handles offline periods cleanly
+        };
+        this._liveEventSource = es;
+      } catch (_e) {
+        this._liveEventSource = null;
+      }
+    },
+
+    _stopLiveStream() {
+      if (this._liveEventSource) {
+        try {
+          this._liveEventSource.close();
+        } catch (_e) {}
+        this._liveEventSource = null;
+      }
+    },
+
     switchView(viewName, opts = {}) {
       this.mobileMenuOpen = false;
       this.currentView = viewName;
+      if (viewName !== 'activity' && this._liveEventSource) {
+        this.activity.liveTail = false;
+        this._stopLiveStream();
+      }
 
       if (opts.tab) {
         if (viewName === 'activity') this.activity.tab = opts.tab;
@@ -442,7 +485,7 @@ function controlPlane(initialView = 'overview', initialTab = '') {
 
     async refreshActivity(page = 1, opts = {}) {
       this.activity.page = page;
-      const { tab, limit, provider, mode, date, errorCode, routingOutcome, sortCol, sortDir, search } = this.activity;
+      const { tab, limit, provider, mode, date, errorCode, errorSeverity, routingOutcome, sortCol, sortDir, search } = this.activity;
       const shared = {
         provider: provider === 'all' ? undefined : provider,
         date: date || undefined,
@@ -478,14 +521,21 @@ function controlPlane(initialView = 'overview', initialTab = '') {
             page,
             limit,
             ...shared,
-            code: errorCode === 'all' ? undefined : errorCode
+            code: errorCode === 'all' ? undefined : errorCode,
+            severity: errorSeverity === 'all' ? undefined : errorSeverity
           }).then(res => {
             this.activity.errorsData = res || { items: [], total: 0, page: 1, pages: 1, summary: {} };
           })
         );
       } else if (syncCounts) {
         jobs.push(
-          window.MDD_API.errors({ page: 1, limit: 1, ...shared, code: errorCode === 'all' ? undefined : errorCode }).then(res => {
+          window.MDD_API.errors({
+            page: 1,
+            limit: 1,
+            ...shared,
+            code: errorCode === 'all' ? undefined : errorCode,
+            severity: errorSeverity === 'all' ? undefined : errorSeverity
+          }).then(res => {
             if (res) this.activity.errorsData = { ...this.activity.errorsData, total: res.total || 0 };
           }).catch(() => {})
         );
@@ -1269,6 +1319,21 @@ function controlPlane(initialView = 'overview', initialTab = '') {
           }
         }
       };
+    },
+
+    confirmClearAllLogs() {
+      this.askConfirm({
+        title: this.t('set_clear_all_logs'),
+        message: this.t('confirm_clear_all_logs'),
+        confirmLabel: this.t('delete'),
+        danger: true,
+        onConfirm: async () => {
+          await window.MDD_API.clearAllLogs();
+          this.showToast(this.t('toast_all_logs_cleared'), 'ok');
+          this.confirmModal.open = false;
+          await Promise.all([this.fetchMetrics({ force: true }), this.refreshActivity(1, { syncCounts: true })]);
+        }
+      });
     },
 
     askConfirm({ title, message, confirmLabel, danger = true, onConfirm }) {

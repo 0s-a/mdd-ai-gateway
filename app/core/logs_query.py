@@ -208,6 +208,7 @@ def get_errors_paginated(
     provider: str = "all",
     date_str: str | None = None,
     q: str = "",
+    severity: str = "all",
 ) -> dict:
     """Paginated & filtered error logs with breakdown summary."""
     page = max(1, int(page or 1))
@@ -223,6 +224,12 @@ def get_errors_paginated(
         where_parts.append("e.status_code >= 500 AND e.status_code < 600")
     elif code == "4xx":
         where_parts.append("e.status_code >= 400 AND e.status_code < 500")
+
+    sev = (severity or "all").strip().lower()
+    if sev == "terminal":
+        where_parts.append("COALESCE(e.is_terminal, 0) = 1")
+    elif sev == "recovered":
+        where_parts.append("COALESCE(e.is_terminal, 0) = 0")
 
     ptype = _resolve_provider_type_filter(provider)
     if ptype is not None:
@@ -251,11 +258,13 @@ def get_errors_paginated(
 
     with db_connection() as conn:
         cur = conn.cursor()
-        total_count, rl_429, srv_5xx, cli_4xx = cur.execute(
+        total_count, rl_429, srv_5xx, cli_4xx, term_cnt, recov_cnt = cur.execute(
             f"""SELECT COUNT(*),
                        COALESCE(SUM(CASE WHEN e.status_code = 429 THEN 1 ELSE 0 END), 0),
                        COALESCE(SUM(CASE WHEN e.status_code >= 500 THEN 1 ELSE 0 END), 0),
-                       COALESCE(SUM(CASE WHEN e.status_code >= 400 AND e.status_code < 500 AND e.status_code != 429 THEN 1 ELSE 0 END), 0)
+                       COALESCE(SUM(CASE WHEN e.status_code >= 400 AND e.status_code < 500 AND e.status_code != 429 THEN 1 ELSE 0 END), 0),
+                       COALESCE(SUM(CASE WHEN COALESCE(e.is_terminal, 0) = 1 THEN 1 ELSE 0 END), 0),
+                       COALESCE(SUM(CASE WHEN COALESCE(e.is_terminal, 0) = 0 THEN 1 ELSE 0 END), 0)
                 FROM error_logs e
                 LEFT JOIN channels c ON e.channel_id = c.id
                 LEFT JOIN models_catalog mc ON mc.model_id = e.model_name
@@ -271,7 +280,10 @@ def get_errors_paginated(
                        e.status_code,
                        e.message,
                        COALESCE(e.request_id, ''),
-                       COALESCE(e.error_class, '')
+                       COALESCE(e.error_class, ''),
+                       COALESCE(e.is_terminal, 0),
+                       COALESCE(e.stage, ''),
+                       COALESCE(e.duration_ms, 0.0)
                 FROM error_logs e
                 LEFT JOIN channels c ON e.channel_id = c.id
                 LEFT JOIN models_catalog mc ON mc.model_id = e.model_name
@@ -291,6 +303,9 @@ def get_errors_paginated(
             "message": r[5] or "--",
             "request_id": r[6],
             "error_class": r[7],
+            "is_terminal": bool(r[8]),
+            "stage": r[9],
+            "duration_ms": round(float(r[10] or 0.0), 1),
         }
         for r in rows
     ]
@@ -307,6 +322,8 @@ def get_errors_paginated(
             "rate_limits_429": rl_429,
             "server_5xx": srv_5xx,
             "client_4xx": cli_4xx,
+            "terminal_errors": term_cnt,
+            "recovered_errors": recov_cnt,
         },
     }
 
@@ -431,10 +448,10 @@ def get_routing_logs(
 
 
 def get_request_trace(request_id: str) -> dict:
-    """Returns full chronological routing, upstream error, and final outcome trace for one request_id."""
+    """Returns full chronological routing, per-attempt spans, upstream error, and final outcome trace."""
     rid = (request_id or "").strip()
     if not rid:
-        return {"request_id": "", "found": False, "routing": [], "errors": [], "requests": []}
+        return {"request_id": "", "found": False, "routing": [], "attempts": [], "errors": [], "requests": []}
 
     with db_connection() as conn:
         cur = conn.cursor()
@@ -449,11 +466,23 @@ def get_request_trace(request_id: str) -> dict:
                ORDER BY id ASC""",
             (rid,),
         ).fetchall()
+        attempt_rows = cur.execute(
+            """SELECT id, attempt_no, COALESCE(stage, ''), model_name,
+                      COALESCE(NULLIF(channel_name, ''), '--'),
+                      status_code, COALESCE(error_class, ''), COALESCE(outcome, ''),
+                      ttft_ms, COALESCE(duration_ms, 0.0),
+                      datetime(created_at, 'unixepoch', 'localtime')
+               FROM request_attempts
+               WHERE request_id = ?
+               ORDER BY attempt_no ASC, id ASC""",
+            (rid,),
+        ).fetchall()
         error_rows = cur.execute(
             """SELECT id, datetime(created_at, 'unixepoch', 'localtime'),
                       COALESCE(NULLIF(channel_name, ''), '--'),
                       COALESCE(NULLIF(model_name, ''), '--'),
-                      status_code, COALESCE(error_class, ''), message
+                      status_code, COALESCE(error_class, ''), message,
+                      COALESCE(is_terminal, 0), COALESCE(stage, ''), COALESCE(duration_ms, 0.0)
                FROM error_logs
                WHERE request_id = ?
                ORDER BY id ASC""",
@@ -492,6 +521,22 @@ def get_request_trace(request_id: str) -> dict:
         }
         for r in routing_rows
     ]
+    attempts = [
+        {
+            "id": r[0],
+            "attempt_no": r[1],
+            "stage": r[2],
+            "model": r[3],
+            "channel": r[4],
+            "status_code": r[5],
+            "error_class": r[6],
+            "outcome": r[7],
+            "ttft_ms": round(float(r[8]), 1) if r[8] is not None else None,
+            "duration_ms": round(float(r[9] or 0.0), 1),
+            "time": r[10],
+        }
+        for r in attempt_rows
+    ]
     errors = [
         {
             "id": r[0],
@@ -501,6 +546,9 @@ def get_request_trace(request_id: str) -> dict:
             "status_code": r[4],
             "error_class": r[5],
             "message": r[6],
+            "is_terminal": bool(r[7]),
+            "stage": r[8],
+            "duration_ms": round(float(r[9] or 0.0), 1),
         }
         for r in error_rows
     ]
@@ -527,8 +575,18 @@ def get_request_trace(request_id: str) -> dict:
     ]
     return {
         "request_id": rid,
-        "found": bool(routing or errors or requests),
+        "found": bool(routing or attempts or errors or requests),
         "routing": routing,
+        "attempts": attempts,
         "errors": errors,
         "requests": requests,
     }
+
+
+def get_telemetry_stream_cursor() -> tuple[int, int, int]:
+    """Returns latest (logs.id, error_logs.id, routing_log.id) watermarks."""
+    with db_connection() as conn:
+        l_id = conn.execute("SELECT COALESCE(MAX(id), 0) FROM logs").fetchone()[0] or 0
+        e_id = conn.execute("SELECT COALESCE(MAX(id), 0) FROM error_logs").fetchone()[0] or 0
+        r_id = conn.execute("SELECT COALESCE(MAX(id), 0) FROM routing_log").fetchone()[0] or 0
+    return int(l_id), int(e_id), int(r_id)

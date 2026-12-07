@@ -178,10 +178,11 @@
 
         <div class="bg-surface border border-borderline rounded-lg p-6 space-y-4">
             <h4 class="text-sm font-semibold text-white border-b border-borderline pb-2.5" x-text="t('actions')"></h4>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs font-mono">
                 <button @click="clearCache()" class="px-3 py-2.5 rounded border border-borderline bg-elevated hover:bg-borderline text-zinc-200 transition-colors" x-text="t('set_clear_cache')"></button>
                 <button @click="rebuildRegistry()" class="px-3 py-2.5 rounded border border-borderline bg-elevated hover:bg-borderline text-[#54A9FF] transition-colors" x-text="t('set_rebuild_reg')"></button>
                 <button @click="confirmPruneLogs()" class="px-3 py-2.5 rounded border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 transition-colors" x-text="t('set_prune_logs')"></button>
+                <button @click="confirmClearAllLogs()" class="px-3 py-2.5 rounded border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-300 transition-colors" x-text="t('set_clear_all_logs')"></button>
             </div>
         </div>
     </div>

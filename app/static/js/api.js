@@ -79,6 +79,9 @@ window.MDD_API = (() => {
     clearErrors() {
       return request('/api/errors', { method: 'DELETE' });
     },
+    clearAllLogs() {
+      return request('/api/logs', { method: 'DELETE' });
+    },
     routingLogs(params) {
       return request('/api/routing-logs' + qs(params), { abortKey: 'routingLogs' });
     },

@@ -404,18 +404,45 @@ def init_db() -> None:
             message      TEXT NOT NULL,
             created_at   INTEGER NOT NULL,
             request_id   TEXT NOT NULL DEFAULT '',
-            error_class  TEXT NOT NULL DEFAULT ''
+            error_class  TEXT NOT NULL DEFAULT '',
+            is_terminal  INTEGER NOT NULL DEFAULT 0,
+            stage        TEXT NOT NULL DEFAULT '',
+            duration_ms  REAL NOT NULL DEFAULT 0.0
         )
     """)
     for col_name, col_def in (
         ("request_id", "TEXT NOT NULL DEFAULT ''"),
         ("error_class", "TEXT NOT NULL DEFAULT ''"),
+        ("is_terminal", "INTEGER NOT NULL DEFAULT 0"),
+        ("stage", "TEXT NOT NULL DEFAULT ''"),
+        ("duration_ms", "REAL NOT NULL DEFAULT 0.0"),
     ):
         _ensure_column(cur, "error_logs", col_name, col_def)
     cur.execute("CREATE INDEX IF NOT EXISTS idx_err_created ON error_logs(created_at)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_err_ch_created ON error_logs(channel_id, created_at)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_err_status ON error_logs(status_code, created_at)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_err_req_id ON error_logs(request_id)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_err_terminal_created ON error_logs(is_terminal, created_at)")
+
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS request_attempts (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_id   TEXT NOT NULL,
+            attempt_no   INTEGER NOT NULL DEFAULT 1,
+            stage        TEXT NOT NULL DEFAULT '',
+            model_name   TEXT NOT NULL DEFAULT '',
+            channel_id   INTEGER,
+            channel_name TEXT NOT NULL DEFAULT '',
+            status_code  INTEGER NOT NULL DEFAULT 0,
+            error_class  TEXT NOT NULL DEFAULT '',
+            outcome      TEXT NOT NULL DEFAULT '',
+            ttft_ms      REAL,
+            duration_ms  REAL NOT NULL DEFAULT 0.0,
+            created_at   INTEGER NOT NULL
+        )
+    """)
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_attempts_req_id ON request_attempts(request_id)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_attempts_created ON request_attempts(created_at)")
 
     cur.execute("""
         CREATE TABLE IF NOT EXISTS routing_log (
@@ -442,6 +469,7 @@ def init_db() -> None:
         _ensure_column(cur, "routing_log", col_name, col_def)
     cur.execute("CREATE INDEX IF NOT EXISTS idx_routing_ts ON routing_log(ts)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_routing_req_id ON routing_log(request_id)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_routing_outcome_ts ON routing_log(outcome, ts)")
 
     cur.execute("""
         CREATE TABLE IF NOT EXISTS api_tokens (

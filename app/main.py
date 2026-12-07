@@ -10,11 +10,25 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.config import APP_VERSION, LOG_LEVEL, STATIC_DIR
-from app.core import canary_prober, logging_setup, quota_tracker
+from app.core import canary_prober, logging_setup, quota_tracker, settings_store, telemetry_writer
 from app.core.database import init_db
 from app.routers import api, pages, v1
 
 logging_setup.configure_logging(LOG_LEVEL)
+
+
+async def _auto_prune_loop():
+    """Periodically enforces DB retention settings in the background."""
+    while True:
+        try:
+            await asyncio.sleep(6 * 3600)
+            l_days = int(settings_store.get_setting("log_retention_days") or 30)
+            e_days = int(settings_store.get_setting("error_retention_days") or 14)
+            await asyncio.to_thread(telemetry_writer.prune_old_records, log_days=l_days, error_days=e_days)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            await asyncio.sleep(600)
 
 
 @asynccontextmanager
@@ -31,14 +45,16 @@ async def lifespan(app: FastAPI):
         timeout=httpx.Timeout(90.0, connect=10.0),
     )
     canary_task = asyncio.create_task(canary_prober.canary_loop(app))
+    prune_task = asyncio.create_task(_auto_prune_loop())
     try:
         yield
     finally:
-        canary_task.cancel()
-        try:
-            await canary_task
-        except asyncio.CancelledError:
-            pass
+        for bg in (canary_task, prune_task):
+            bg.cancel()
+            try:
+                await bg
+            except asyncio.CancelledError:
+                pass
         await app.state.http_client.aclose()
 
 

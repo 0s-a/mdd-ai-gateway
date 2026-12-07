@@ -65,10 +65,11 @@
             <div class="absolute top-3 ltr:right-3 rtl:left-3 px-2 py-0.5 rounded bg-elevated border border-borderline text-[10px] font-mono text-zinc-400" x-text="t('win_local_day')"></div>
             <div class="text-xs font-medium text-zinc-400 mb-2" x-text="t('ov_ops_success')"></div>
             <div class="text-2xl font-semibold font-mono text-white" x-text="formatNumber(data.telemetry?.req_count_today || 0)"></div>
-            <div class="mt-2.5 text-xs text-zinc-400 font-mono flex items-center gap-2">
-                <span class="text-emerald-400" x-text="`${data.telemetry?.success_rate ?? 100}%`"></span>
+            <div class="mt-2.5 text-xs text-zinc-400 font-mono flex flex-wrap items-center gap-2">
+                <span class="text-emerald-400 font-semibold" x-text="`${data.telemetry?.success_rate ?? 100}%`"></span>
                 <span>•</span>
                 <span x-text="formatLatency(data.telemetry?.avg_latency_sec || 0)"></span>
+                <span x-show="(data.telemetry?.p95_latency_sec || 0) > 0" class="text-zinc-500" x-text="`p95 ${formatLatency(data.telemetry?.p95_latency_sec || 0)}`"></span>
             </div>
         </div>
     </div>

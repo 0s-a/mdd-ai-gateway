@@ -120,7 +120,15 @@ async def execute_non_stream_attempt(
         )
         if log_error:
             await telemetry_writer.record_error_log_async(
-                channel, model_id, err_status, err_msg, request_id=req_id, error_class=err_cls
+                channel,
+                model_id,
+                err_status,
+                err_msg,
+                request_id=req_id,
+                error_class=err_cls,
+                is_terminal=False,
+                stage="non_stream",
+                duration_ms=round(elapsed * 1000.0, 1),
             )
         return ExecutionResult(
             ok=False,
@@ -152,6 +160,9 @@ async def execute_non_stream_attempt(
                 body.decode("utf-8", errors="ignore"),
                 request_id=req_id,
                 error_class=err_cls,
+                is_terminal=False,
+                stage="non_stream",
+                duration_ms=round(elapsed * 1000.0, 1),
             )
         if status == 413:
             quota_tracker.record_error(
@@ -207,6 +218,9 @@ async def execute_non_stream_attempt(
                 in_body.decode("utf-8", errors="ignore"),
                 request_id=req_id,
                 error_class=err_cls,
+                is_terminal=False,
+                stage="non_stream_inline",
+                duration_ms=round(elapsed * 1000.0, 1),
             )
         key_rotator.mark_key_failure(
             channel["id"],
@@ -290,6 +304,9 @@ async def execute_non_stream_attempt(
             body.decode("utf-8", errors="ignore"),
             request_id=req_id,
             error_class=err_cls or "CLIENT_ERROR",
+            is_terminal=True,
+            stage="non_stream",
+            duration_ms=round(elapsed * 1000.0, 1),
         )
     return ExecutionResult(
         ok=False,

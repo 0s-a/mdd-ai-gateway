@@ -333,6 +333,9 @@ def _build_sse_stream(
                 err_text,
                 request_id=req_id,
                 error_class="TIMEOUT" if err_status == 504 else "STREAM_ERROR",
+                is_terminal=True,
+                stage="stream_mid",
+                duration_ms=round((time.monotonic() - t0) * 1000.0, 1),
             )
             key_rotator.mark_key_failure(
                 channel["id"],
@@ -365,6 +368,9 @@ def _build_sse_stream(
                     in_body,
                     request_id=req_id,
                     error_class=err_cls,
+                    is_terminal=True,
+                    stage="stream_inline",
+                    duration_ms=round((time.monotonic() - t0) * 1000.0, 1),
                 )
                 key_rotator.mark_key_failure(
                     channel["id"],
@@ -424,7 +430,14 @@ async def chat_completions(request: Request):
         raw_payload = await request.json()
     except Exception:
         await telemetry_writer.record_error_log_async(
-            None, "unknown", 400, "Invalid JSON body", request_id=req_id, error_class="INVALID_REQUEST"
+            None,
+            "unknown",
+            400,
+            "Invalid JSON body",
+            request_id=req_id,
+            error_class="INVALID_REQUEST",
+            is_terminal=True,
+            stage="validation",
         )
         return JSONResponse(
             status_code=400,
@@ -446,6 +459,8 @@ async def chat_completions(request: Request):
             auth_err,
             request_id=req_id,
             error_class="AUTH_ERROR",
+            is_terminal=True,
+            stage="auth",
         )
         return JSONResponse(
             status_code=401,
@@ -591,6 +606,7 @@ async def chat_completions(request: Request):
     req_start = time.monotonic()
     req_budget = _REQUEST_BUDGET_STREAM_SEC if is_stream else _REQUEST_BUDGET_NON_STREAM_SEC
     budget_exhausted = False
+    attempt_seq = 0
 
     for attempt in range(MAX_FAILOVER_RETRIES + 1):
         remaining_budget = req_budget - (time.monotonic() - req_start)
@@ -679,11 +695,13 @@ async def chat_completions(request: Request):
                 f_ch = fail.get("ch")
                 if not f_ch:
                     continue
+                attempt_seq += 1
                 f_status = fail.get("status", 502)
                 f_body = fail.get("err_body", b"")
                 f_hdrs = fail.get("headers") or {}
                 failed_ids.add(f_ch["id"])
                 err_cls = _classify_retry_error_class(f_ch.get("type", 0), f_status, f_body)
+                f_dur_ms = round((time.monotonic() - float(fail.get("t0") or model_start)) * 1000.0, 1)
                 await telemetry_writer.record_error_log_async(
                     f_ch,
                     current_model,
@@ -691,6 +709,20 @@ async def chat_completions(request: Request):
                     f_body.decode("utf-8", errors="ignore"),
                     request_id=req_id,
                     error_class=err_cls,
+                    is_terminal=False,
+                    stage="hedged_race",
+                    duration_ms=f_dur_ms,
+                )
+                await telemetry_writer.record_attempt_async(
+                    req_id,
+                    attempt_seq,
+                    "hedged_race",
+                    current_model,
+                    f_ch,
+                    status_code=f_status,
+                    error_class=err_cls,
+                    outcome="error",
+                    duration_ms=f_dur_ms,
                 )
                 if f_status == 413:
                     quota_tracker.record_error(
@@ -737,8 +769,20 @@ async def chat_completions(request: Request):
                     quota_scope=win_ch.get("quota_scope"),
                     provider_type=win_ch.get("type", 0),
                 )
+                attempt_seq += 1
                 session_engine.record_session_success(session_id, current_model, win_ch["id"])
                 smart_router.record_success(current_model, ttft_ms)
+                await telemetry_writer.record_attempt_async(
+                    req_id,
+                    attempt_seq,
+                    "hedged_race",
+                    current_model,
+                    win_ch,
+                    status_code=200,
+                    outcome="ok",
+                    ttft_ms=ttft_ms,
+                    duration_ms=ttft_ms,
+                )
                 if row_id:
                     smart_router.update_routing_outcome(
                         row_id, "success", failover_used=did_failover, final_model=current_model
@@ -778,6 +822,7 @@ async def chat_completions(request: Request):
             else:
                 any_channel_failed = True
                 if not failures:
+                    attempt_seq += 1
                     fail_ch = race_res.get("ch", channels[0])
                     st_code = race_res.get("status", 502)
                     f_body = race_res.get("err_body", b"")
@@ -785,6 +830,7 @@ async def chat_completions(request: Request):
                     failures = [race_res]
                     failed_ids.add(fail_ch["id"])
                     err_cls = _classify_retry_error_class(fail_ch.get("type", 0), st_code, f_body)
+                    f_dur_ms = round((time.monotonic() - float(race_res.get("t0") or model_start)) * 1000.0, 1)
                     await telemetry_writer.record_error_log_async(
                         fail_ch,
                         current_model,
@@ -792,6 +838,20 @@ async def chat_completions(request: Request):
                         f_body.decode("utf-8", errors="ignore"),
                         request_id=req_id,
                         error_class=err_cls,
+                        is_terminal=False,
+                        stage="hedged_race",
+                        duration_ms=f_dur_ms,
+                    )
+                    await telemetry_writer.record_attempt_async(
+                        req_id,
+                        attempt_seq,
+                        "hedged_race",
+                        current_model,
+                        fail_ch,
+                        status_code=st_code,
+                        error_class=err_cls,
+                        outcome="error",
+                        duration_ms=f_dur_ms,
                     )
                     if st_code == 413:
                         quota_tracker.record_error(
@@ -819,6 +879,13 @@ async def chat_completions(request: Request):
                 if any(f.get("status") == 413 for f in failures):
                     channels = []
                 elif all(not _should_retry(f.get("status", 502)) for f in failures):
+                    await telemetry_writer.mark_last_error_terminal_async(
+                        req_id,
+                        model_name=current_model,
+                        status_code=last_status,
+                        message=last_err_body.decode("utf-8", errors="ignore"),
+                        error_class="CLIENT_ERROR",
+                    )
                     if row_id:
                         smart_router.update_routing_outcome(
                             row_id, "error", failover_used=did_failover, final_model=current_model
@@ -873,6 +940,7 @@ async def chat_completions(request: Request):
             )
             attempt_timeout = min(attempt_cap, max(5.0, model_remaining))
             t_req = time.monotonic()
+            attempt_seq += 1
 
             if is_stream:
                 lease_id = key_rotator.reserve_channel_quota(
@@ -892,6 +960,8 @@ async def chat_completions(request: Request):
                     any_channel_failed = True
                     err_status = upstream_client.exception_status_code(exc)
                     err_msg = upstream_client.format_upstream_exception(exc)
+                    dur_ms = round((time.monotonic() - t_req) * 1000.0, 1)
+                    err_cls = "TIMEOUT" if err_status == 504 else "TRANSPORT_ERROR"
                     key_rotator.release_channel_quota(lease_id)
                     adaptive_engine.release_channel(ch["id"], current_model, err_status)
                     key_rotator.mark_key_failure(
@@ -908,7 +978,21 @@ async def chat_completions(request: Request):
                         err_status,
                         err_msg,
                         request_id=req_id,
-                        error_class="TIMEOUT" if err_status == 504 else "TRANSPORT_ERROR",
+                        error_class=err_cls,
+                        is_terminal=False,
+                        stage="sequential",
+                        duration_ms=dur_ms,
+                    )
+                    await telemetry_writer.record_attempt_async(
+                        req_id,
+                        attempt_seq,
+                        "sequential",
+                        current_model,
+                        ch,
+                        status_code=err_status,
+                        error_class=err_cls,
+                        outcome="error",
+                        duration_ms=dur_ms,
                     )
                     last_status = err_status
                     last_err_body = err_msg.encode("utf-8")
@@ -920,6 +1004,7 @@ async def chat_completions(request: Request):
                     retry_after = _parse_retry_after(hdrs)
                     err_body = await upstream_resp.aread()
                     await upstream_resp.aclose()
+                    dur_ms = round((time.monotonic() - t_req) * 1000.0, 1)
                     key_rotator.release_channel_quota(lease_id)
                     adaptive_engine.release_channel(ch["id"], current_model, upstream_resp.status_code)
                     last_err_body = err_body
@@ -934,6 +1019,20 @@ async def chat_completions(request: Request):
                         err_body.decode("utf-8", errors="ignore"),
                         request_id=req_id,
                         error_class=err_cls,
+                        is_terminal=False,
+                        stage="sequential",
+                        duration_ms=dur_ms,
+                    )
+                    await telemetry_writer.record_attempt_async(
+                        req_id,
+                        attempt_seq,
+                        "sequential",
+                        current_model,
+                        ch,
+                        status_code=upstream_resp.status_code,
+                        error_class=err_cls,
+                        outcome="error",
+                        duration_ms=dur_ms,
                     )
                     if upstream_resp.status_code == 413:
                         quota_tracker.record_error(
@@ -962,6 +1061,7 @@ async def chat_completions(request: Request):
                 if upstream_resp.status_code != 200:
                     err_body = await upstream_resp.aread()
                     await upstream_resp.aclose()
+                    dur_ms = round((time.monotonic() - t_req) * 1000.0, 1)
                     key_rotator.release_channel_quota(lease_id)
                     adaptive_engine.release_channel(ch["id"], current_model, upstream_resp.status_code)
                     err_cls = providers.classify_upstream_error(
@@ -974,6 +1074,20 @@ async def chat_completions(request: Request):
                         err_body.decode("utf-8", errors="ignore"),
                         request_id=req_id,
                         error_class=err_cls or "CLIENT_ERROR",
+                        is_terminal=True,
+                        stage="sequential",
+                        duration_ms=dur_ms,
+                    )
+                    await telemetry_writer.record_attempt_async(
+                        req_id,
+                        attempt_seq,
+                        "sequential",
+                        current_model,
+                        ch,
+                        status_code=upstream_resp.status_code,
+                        error_class=err_cls or "CLIENT_ERROR",
+                        outcome="error",
+                        duration_ms=dur_ms,
                     )
                     if row_id:
                         smart_router.update_routing_outcome(
@@ -1000,6 +1114,16 @@ async def chat_completions(request: Request):
                     provider_type=ch.get("type", 0),
                 )
                 session_engine.record_session_success(session_id, current_model, ch["id"])
+                await telemetry_writer.record_attempt_async(
+                    req_id,
+                    attempt_seq,
+                    "sequential",
+                    current_model,
+                    ch,
+                    status_code=200,
+                    outcome="ok",
+                    duration_ms=round((time.monotonic() - t_req) * 1000.0, 1),
+                )
                 if row_id:
                     smart_router.update_routing_outcome(
                         row_id, "success", failover_used=did_failover, final_model=current_model
@@ -1049,6 +1173,17 @@ async def chat_completions(request: Request):
                 log_request=True,
                 log_error=True,
                 update_router_stats=True,
+            )
+            await telemetry_writer.record_attempt_async(
+                req_id,
+                attempt_seq,
+                "non_stream",
+                current_model,
+                ch,
+                status_code=res.status_code,
+                error_class="" if res.ok else ("TIMEOUT" if res.status_code == 504 else "UPSTREAM_ERROR"),
+                outcome="ok" if res.ok else "error",
+                duration_ms=round(res.elapsed_sec * 1000.0, 1),
             )
             if res.retryable:
                 any_channel_failed = True
@@ -1104,6 +1239,13 @@ async def chat_completions(request: Request):
         smart_router.update_routing_outcome(
             row_id, "all_failed", failover_used=did_failover, final_model=current_model
         )
+    await telemetry_writer.mark_last_error_terminal_async(
+        req_id,
+        model_name=current_model,
+        status_code=last_status or 503,
+        message=last_err_body.decode("utf-8", errors="ignore"),
+        error_class="TIMEOUT" if last_status == 504 else "UPSTREAM_ERROR",
+    )
 
     return JSONResponse(
         status_code=last_status or 503,

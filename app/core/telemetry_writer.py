@@ -97,6 +97,9 @@ def record_error_log(
     *,
     request_id: str = "",
     error_class: str = "",
+    is_terminal: bool = False,
+    stage: str = "",
+    duration_ms: float = 0.0,
 ) -> None:
     try:
         req_id = request_id or logging_setup.get_request_id()
@@ -104,8 +107,9 @@ def record_error_log(
         with db_connection() as conn:
             conn.execute(
                 """INSERT INTO error_logs
-                   (channel_id, channel_name, model_name, status_code, message, created_at, request_id, error_class)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                   (channel_id, channel_name, model_name, status_code, message, created_at,
+                    request_id, error_class, is_terminal, stage, duration_ms)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     channel["id"] if channel else None,
                     channel["name"] if channel else "--",
@@ -115,11 +119,95 @@ def record_error_log(
                     int(time.time()),
                     req_id,
                     error_class or "",
+                    1 if is_terminal else 0,
+                    stage or "",
+                    round(float(duration_ms or 0.0), 1),
                 ),
             )
             conn.commit()
     except Exception as exc:
         log.warning("Failed to record error log: %s", exc)
+
+
+def mark_last_error_terminal(
+    request_id: str,
+    *,
+    model_name: str = "",
+    status_code: int = 504,
+    message: str = "",
+    error_class: str = "UPSTREAM_ERROR",
+) -> None:
+    """Marks the latest error row for request_id as terminal (or inserts one if none exists)."""
+    rid = (request_id or "").strip()
+    if not rid:
+        return
+    try:
+        with db_connection() as conn:
+            row = conn.execute(
+                "SELECT id FROM error_logs WHERE request_id = ? ORDER BY id DESC LIMIT 1",
+                (rid,),
+            ).fetchone()
+            if row:
+                conn.execute(
+                    "UPDATE error_logs SET is_terminal = 1, stage = CASE WHEN stage = '' THEN 'terminal' ELSE stage END WHERE id = ?",
+                    (row[0],),
+                )
+            else:
+                safe_msg = sanitizer._redact_secrets(str(message or "All upstream models/keys failed"))[:1200]
+                conn.execute(
+                    """INSERT INTO error_logs
+                       (channel_id, channel_name, model_name, status_code, message, created_at,
+                        request_id, error_class, is_terminal, stage, duration_ms)
+                       VALUES (NULL, '--', ?, ?, ?, ?, ?, ?, 1, 'terminal', 0.0)""",
+                    (model_name or "--", int(status_code or 504), safe_msg, int(time.time()), rid, error_class or "UPSTREAM_ERROR"),
+                )
+            conn.commit()
+    except Exception as exc:
+        log.warning("Failed to mark terminal error: %s", exc)
+
+
+def record_attempt(
+    request_id: str,
+    attempt_no: int,
+    stage: str,
+    model_name: str,
+    channel: dict | None,
+    *,
+    status_code: int = 200,
+    error_class: str = "",
+    outcome: str = "ok",
+    ttft_ms: float | None = None,
+    duration_ms: float = 0.0,
+) -> None:
+    """Records a single per-channel execution span for the request waterfall timeline."""
+    rid = (request_id or logging_setup.get_request_id() or "").strip()
+    if not rid:
+        return
+    try:
+        with db_connection() as conn:
+            conn.execute(
+                """INSERT INTO request_attempts
+                   (request_id, attempt_no, stage, model_name, channel_id, channel_name,
+                    status_code, error_class, outcome, ttft_ms, duration_ms, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    rid,
+                    int(attempt_no or 1),
+                    stage or "",
+                    model_name or "",
+                    channel["id"] if channel else None,
+                    channel["name"] if channel else "--",
+                    int(status_code or 0),
+                    error_class or "",
+                    outcome or "",
+                    round(float(ttft_ms), 1) if ttft_ms is not None else None,
+                    round(float(duration_ms or 0.0), 1),
+                    int(time.time()),
+                ),
+            )
+            conn.commit()
+    except Exception as exc:
+        log.warning("Failed to record attempt span: %s", exc)
 
 
 async def record_request_log_async(*args, **kwargs) -> None:
@@ -132,6 +220,14 @@ async def record_error_log_async(*args, **kwargs) -> None:
     if not kwargs.get("request_id"):
         kwargs["request_id"] = logging_setup.get_request_id()
     await asyncio.to_thread(record_error_log, *args, **kwargs)
+
+
+async def mark_last_error_terminal_async(*args, **kwargs) -> None:
+    await asyncio.to_thread(mark_last_error_terminal, *args, **kwargs)
+
+
+async def record_attempt_async(*args, **kwargs) -> None:
+    await asyncio.to_thread(record_attempt, *args, **kwargs)
 
 
 def prune_old_records(
@@ -156,6 +252,7 @@ def prune_old_records(
         d_logs = conn.execute("DELETE FROM logs WHERE created_at < ?", (log_cutoff,)).rowcount or 0
         d_errs = conn.execute("DELETE FROM error_logs WHERE created_at < ?", (err_cutoff,)).rowcount or 0
         d_routing = conn.execute("DELETE FROM routing_log WHERE ts < ?", (rt_cutoff,)).rowcount or 0
+        d_attempts = conn.execute("DELETE FROM request_attempts WHERE created_at < ?", (rt_cutoff,)).rowcount or 0
         d_sigs = conn.execute("DELETE FROM thought_signatures WHERE created_at < ?", (sig_cutoff,)).rowcount or 0
         conn.commit()
 
@@ -163,23 +260,26 @@ def prune_old_records(
         "logs_deleted": d_logs,
         "errors_deleted": d_errs,
         "routing_deleted": d_routing,
+        "attempts_deleted": d_attempts,
         "signatures_deleted": d_sigs,
-        "deleted_rows": d_logs + d_errs + d_routing + d_sigs,
+        "deleted_rows": d_logs + d_errs + d_routing + d_attempts + d_sigs,
     }
 
 
 def clear_all_logs() -> dict:
-    """Deletes all telemetry rows across logs, error_logs, and routing_log."""
+    """Deletes all telemetry rows across logs, error_logs, routing_log, and request_attempts."""
     with db_connection() as conn:
         d_logs = conn.execute("DELETE FROM logs").rowcount or 0
         d_errs = conn.execute("DELETE FROM error_logs").rowcount or 0
         d_routing = conn.execute("DELETE FROM routing_log").rowcount or 0
+        d_attempts = conn.execute("DELETE FROM request_attempts").rowcount or 0
         conn.commit()
     return {
         "logs_deleted": d_logs,
         "errors_deleted": d_errs,
         "routing_deleted": d_routing,
-        "deleted_rows": d_logs + d_errs + d_routing,
+        "attempts_deleted": d_attempts,
+        "deleted_rows": d_logs + d_errs + d_routing + d_attempts,
     }
 
 
