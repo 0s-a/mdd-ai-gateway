@@ -1,0 +1,3761 @@
+{
+  "version": "1.1.0",
+  "description": "Single Source of Truth catalog separating technical model specs from provider free-tier limit profiles.",
+  "models": {
+    "allam-2-7b": {
+      "provider_type": 1,
+      "display_name": "ALLaM-2 7B",
+      "owned_by": "SDAIA",
+      "endpoint_kind": "chat",
+      "context_window": 4096,
+      "max_output_tokens": 4096,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "groq_v1_models",
+      "family": "allam",
+      "modality": "text -> text",
+      "open_weights": true,
+      "release_date": "N/A",
+      "supported_methods": [
+        "chat.completions"
+      ],
+      "provider_constraints": "Context 4096 only; fastest Arabic & JSON (99-129ms); 7000 RPD / 6000 TPM / 500k TPD"
+    },
+    "antigravity-preview-05-2026": {
+      "provider_type": 24,
+      "display_name": "Antigravity Agent Preview",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "interactions_api",
+      "modality": "text -> interactions",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens"
+      ],
+      "provider_constraints": "Only supports Interactions API (400 on chat/completions)",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "antigravity-preview-09-2026": {
+      "provider_type": 24,
+      "display_name": "Antigravity Agent Preview",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "interactions_api",
+      "modality": "text -> interactions",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens"
+      ],
+      "provider_constraints": "Only supports Interactions API (400 on chat/completions)",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "antigravity-preview-latest": {
+      "provider_type": 24,
+      "display_name": "Antigravity Agent Preview Latest",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "interactions_api",
+      "modality": "text -> interactions",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens"
+      ],
+      "provider_constraints": "Only supports Interactions API (400 on chat/completions)",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "aqa": {
+      "provider_type": 24,
+      "display_name": "Model that performs Attributed Question Answering.",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "qa_grounding",
+      "modality": "text -> answer",
+      "context_window": 7168,
+      "max_output_tokens": 1024,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateAnswer"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "baidu/ernie-5.5-flash-preview:free": {
+      "provider_type": 20,
+      "display_name": "ERNIE 5.5 Flash Preview (Free)",
+      "owned_by": "Baidu",
+      "endpoint_kind": "chat",
+      "context_window": 1024000,
+      "max_output_tokens": 921600,
+      "supports_tools": true,
+      "supports_vision": false,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "deprecated",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "openrouter_probe_404",
+      "family": "baidu",
+      "modality": "text -> text",
+      "open_weights": false,
+      "release_date": "N/A",
+      "supported_methods": [],
+      "provider_constraints": ""
+    },
+    "canopylabs/orpheus-arabic-saudi": {
+      "provider_type": 1,
+      "display_name": "Orpheus Arabic Saudi",
+      "owned_by": "Canopy Labs",
+      "endpoint_kind": "audio_tts",
+      "context_window": 4000,
+      "max_output_tokens": 50000,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "groq_v1_models",
+      "family": "canopylabs",
+      "modality": "text -> audio",
+      "open_weights": false,
+      "release_date": "N/A",
+      "supported_methods": [
+        "audio.speech"
+      ],
+      "provider_constraints": ""
+    },
+    "canopylabs/orpheus-v1-english": {
+      "provider_type": 1,
+      "display_name": "Orpheus V1 English",
+      "owned_by": "Canopy Labs",
+      "endpoint_kind": "audio_tts",
+      "context_window": 4000,
+      "max_output_tokens": 50000,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "groq_v1_models",
+      "family": "canopylabs",
+      "modality": "text -> audio",
+      "open_weights": false,
+      "release_date": "N/A",
+      "supported_methods": [
+        "audio.speech"
+      ],
+      "provider_constraints": ""
+    },
+    "deep-research-max-preview-04-2026": {
+      "provider_type": 24,
+      "display_name": "Deep Research Max Preview (Apr-21-2026)",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "deep_research",
+      "modality": "text -> research_report",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "deep-research-preview-04-2026": {
+      "provider_type": 24,
+      "display_name": "Deep Research Preview (Apr-21-2026)",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "deep_research",
+      "modality": "text -> research_report",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-1.5-flash": {
+      "provider_type": 24,
+      "display_name": "Gemini 1.5 Flash (Archived)",
+      "owned_by": "Google",
+      "family": "gemini-1.5",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1000000,
+      "max_output_tokens": 8192,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": false,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "2024-05",
+      "status": "deprecated",
+      "pricing_per_1m": {
+        "input": 0.075,
+        "output": 0.3
+      },
+      "supported_methods": [],
+      "provider_constraints": "Historical model in logs; retired",
+      "spec_source": "historical_logs"
+    },
+    "gemini-2.5-computer-use-preview-10-2025": {
+      "provider_type": 24,
+      "display_name": "Gemini 2.5 Computer Use Preview 10-2025",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "computer_use",
+      "modality": "text/image -> actions",
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-2.5-flash": {
+      "provider_type": 24,
+      "display_name": "Gemini 2.5 Flash",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "deprecated",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-2.5-flash-image": {
+      "provider_type": 24,
+      "display_name": "Nano Banana",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "image",
+      "modality": "text/image -> image",
+      "context_window": 32768,
+      "max_output_tokens": 32768,
+      "supports_tools": false,
+      "supports_vision": true,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-2.5-flash-lite": {
+      "provider_type": 24,
+      "display_name": "Gemini 2.5 Flash-Lite",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "deprecated",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-2.5-flash-native-audio-latest": {
+      "provider_type": 24,
+      "display_name": "Gemini 2.5 Flash Native Audio Latest",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "live_bidi",
+      "modality": "audio/video/text <-> audio/text",
+      "context_window": 131072,
+      "max_output_tokens": 8192,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "countTokens",
+        "bidiGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-2.5-flash-native-audio-preview-09-2025": {
+      "provider_type": 24,
+      "display_name": "Gemini 2.5 Flash Native Audio Preview 09-2025",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "live_bidi",
+      "modality": "audio/video/text <-> audio/text",
+      "context_window": 131072,
+      "max_output_tokens": 8192,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "countTokens",
+        "bidiGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-2.5-flash-native-audio-preview-12-2025": {
+      "provider_type": 24,
+      "display_name": "Gemini 2.5 Flash Native Audio Preview 12-2025",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "live_bidi",
+      "modality": "audio/video/text <-> audio/text",
+      "context_window": 131072,
+      "max_output_tokens": 8192,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "countTokens",
+        "bidiGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-2.5-flash-preview-tts": {
+      "provider_type": 24,
+      "display_name": "Gemini 2.5 Flash Preview TTS",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "audio_tts",
+      "modality": "text -> audio/wav",
+      "context_window": 8192,
+      "max_output_tokens": 16384,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "countTokens",
+        "generateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-2.5-pro": {
+      "provider_type": 24,
+      "display_name": "Gemini 2.5 Pro",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "deprecated",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-2.5-pro-preview-tts": {
+      "provider_type": 24,
+      "display_name": "Gemini 2.5 Pro Preview TTS",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "audio_tts",
+      "modality": "text -> audio/wav",
+      "context_window": 8192,
+      "max_output_tokens": 16384,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "countTokens",
+        "generateContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3-flash-preview": {
+      "provider_type": 24,
+      "display_name": "Gemini 3 Flash Preview",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "Verified tools+JSON; thinking consumes max_tokens (use >=256 for JSON)",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3-pro-image": {
+      "provider_type": 24,
+      "display_name": "Nano Banana Pro",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "image",
+      "modality": "text/image -> image",
+      "context_window": 131072,
+      "max_output_tokens": 32768,
+      "supports_tools": false,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3-pro-image-preview": {
+      "provider_type": 24,
+      "display_name": "Nano Banana Pro",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "image",
+      "modality": "text/image -> image",
+      "context_window": 131072,
+      "max_output_tokens": 32768,
+      "supports_tools": false,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.1-flash-image": {
+      "provider_type": 24,
+      "display_name": "Nano Banana 2",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "image",
+      "modality": "text/image -> image",
+      "context_window": 65536,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.1-flash-image-preview": {
+      "provider_type": 24,
+      "display_name": "Nano Banana 2",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "image",
+      "modality": "text/image -> image",
+      "context_window": 65536,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.1-flash-lite": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.1 Flash Lite",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.1-flash-lite-image": {
+      "provider_type": 24,
+      "display_name": "Nano Banana 2 Lite",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "image",
+      "modality": "text/image -> image",
+      "context_window": 65536,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.1-flash-lite-preview": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.1 Flash Lite Preview",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.1-flash-live-preview": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.1 Flash Live Preview",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "live_bidi",
+      "modality": "audio/video/text <-> audio/text",
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "bidiGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.1-flash-tts-preview": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.1 Flash TTS Preview",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "audio_tts",
+      "modality": "text -> audio/wav",
+      "context_window": 8192,
+      "max_output_tokens": 16384,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.1-pro-preview": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.1 Pro Preview",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.1-pro-preview-customtools": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.1 Pro Preview Custom Tools",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.5-flash": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.5 Flash",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 1.5,
+        "output": 9.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "20 RPD free tier; thinking consumes max_tokens (use >=256 for JSON)",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.5-flash-lite": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.5 Flash Lite",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.3,
+        "output": 2.5
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.5-live-translate-preview": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.5 Live Translate Preview",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "live_bidi",
+      "modality": "audio/video/text <-> audio/text",
+      "context_window": 16384,
+      "max_output_tokens": 32768,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "bidiGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.5-transcribe": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.5 Transcribe",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "audio_stt",
+      "modality": "audio -> text",
+      "context_window": 98304,
+      "max_output_tokens": 32768,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.5-transcribe-live": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.5 Transcribe Live",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "live_bidi",
+      "modality": "audio/video/text <-> audio/text",
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "bidiGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.6-flash": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.6 Flash",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "Verified tools+JSON; thinking consumes max_tokens (use >=256 for JSON)",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.7-flash": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.7 Flash",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "OpenAI-compat hangs on 503 overload (fast 503 on native :generateContent); probe unverified",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.8-flash": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.8 Flash",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "20 RPD free tier; OpenAI-compat hangs on 503 overload (fast 503 on native :generateContent)",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.8-flash-lite-tts": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.8 Flash Lite TTS",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "audio_tts",
+      "modality": "text -> audio/wav",
+      "context_window": 8192,
+      "max_output_tokens": 16384,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.8-flash-tts": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.8 Flash TTS",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "audio_tts",
+      "modality": "text -> audio/wav",
+      "context_window": 8192,
+      "max_output_tokens": 16384,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "TTS audio/wav output only (400 on OpenAI chat/completions)",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.8-live": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.8 Live",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "live_bidi",
+      "modality": "audio/video/text <-> audio/text",
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "bidiGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-3.8-live-extended-thinking": {
+      "provider_type": 24,
+      "display_name": "Gemini 3.8 Live Extended Thinking",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "live_bidi",
+      "modality": "audio/video/text <-> audio/text",
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "bidiGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-4-argon": {
+      "provider_type": 24,
+      "display_name": "Gemini 4 Argon",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 32768,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "deprecated",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-4-carbon": {
+      "provider_type": 24,
+      "display_name": "Gemini 4 Carbon",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 32768,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-4-hydrogen": {
+      "provider_type": 24,
+      "display_name": "Gemini 4 Hydrogen",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "Verified tools+JSON; thinking consumes max_tokens (use >=256 for JSON)",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-4-live": {
+      "provider_type": 24,
+      "display_name": "Gemini 4 Live",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "live_bidi",
+      "modality": "audio/video/text <-> audio/text",
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "bidiGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-4-live-translate": {
+      "provider_type": 24,
+      "display_name": "Gemini 4 Live Translate",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "live_bidi",
+      "modality": "audio/video/text <-> audio/text",
+      "context_window": 16384,
+      "max_output_tokens": 32768,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "bidiGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-4-neon": {
+      "provider_type": 24,
+      "display_name": "Gemini 4 Neon",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-decision-1": {
+      "provider_type": 24,
+      "display_name": "Gemini Decision 1",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "decision",
+      "modality": "text -> decision",
+      "context_window": 262144,
+      "max_output_tokens": 1,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "createDecision"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-embedding-001": {
+      "provider_type": 24,
+      "display_name": "Gemini Embedding 001",
+      "owned_by": "Google",
+      "family": "gemini-embedding",
+      "endpoint_kind": "embedding",
+      "modality": "text -> embedding",
+      "context_window": 2048,
+      "max_output_tokens": 1,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "embedContent",
+        "countTextTokens",
+        "countTokens",
+        "asyncBatchEmbedContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-embedding-2": {
+      "provider_type": 24,
+      "display_name": "Gemini Embedding 2",
+      "owned_by": "Google",
+      "family": "gemini-embedding",
+      "endpoint_kind": "embedding",
+      "modality": "text -> embedding",
+      "context_window": 8192,
+      "max_output_tokens": 1,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "embedContent",
+        "countTextTokens",
+        "countTokens",
+        "asyncBatchEmbedContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-embedding-2-preview": {
+      "provider_type": 24,
+      "display_name": "Gemini Embedding 2 Preview",
+      "owned_by": "Google",
+      "family": "gemini-embedding",
+      "endpoint_kind": "embedding",
+      "modality": "text -> embedding",
+      "context_window": 8192,
+      "max_output_tokens": 1,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "embedContent",
+        "countTextTokens",
+        "countTokens",
+        "asyncBatchEmbedContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-flash-latest": {
+      "provider_type": 24,
+      "display_name": "Gemini Flash Latest",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": true,
+      "canonical_model_id": "gemini-3.5-flash",
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-flash-lite-latest": {
+      "provider_type": 24,
+      "display_name": "Gemini Flash-Lite Latest",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": true,
+      "canonical_model_id": "gemini-3.5-flash-lite",
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-nano-banana-2.1": {
+      "provider_type": 24,
+      "display_name": "Nano Banana 2.1",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "image",
+      "modality": "text/image -> image",
+      "context_window": 65536,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-omni-1.1-flash": {
+      "provider_type": 24,
+      "display_name": "Gemini Omni 1.1 Flash",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-omni-1.2-flash": {
+      "provider_type": 24,
+      "display_name": "Gemini Omni 1.2 Flash",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-omni-flash-preview": {
+      "provider_type": 24,
+      "display_name": "Gemini Omni Flash Preview",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-pro-latest": {
+      "provider_type": 24,
+      "display_name": "Gemini Pro Latest",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": true,
+      "canonical_model_id": "gemini-3.1-pro-preview",
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-robotics-er-2-preview": {
+      "provider_type": 24,
+      "display_name": "Gemini Robotics-ER 2 Preview",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "robotics",
+      "modality": "text/image -> robotics",
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "createCachedContent",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemini-robotics-er-2-streaming-preview": {
+      "provider_type": 24,
+      "display_name": "Gemini Robotics-ER 2 Streaming Preview",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "live_bidi",
+      "modality": "audio/video/text <-> audio/text",
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "bidiGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemma-4-26b-a4b-it": {
+      "provider_type": 24,
+      "display_name": "Gemma 4 26B A4B IT",
+      "owned_by": "Google DeepMind",
+      "family": "gemma-4",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 262144,
+      "max_output_tokens": 32768,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": true,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens"
+      ],
+      "provider_constraints": "Open weights MoE; verified JSON, susceptible to 503 high demand spikes",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "gemma-4-31b-it": {
+      "provider_type": 24,
+      "display_name": "Gemma 4 31B IT",
+      "owned_by": "Google DeepMind",
+      "family": "gemma-4",
+      "endpoint_kind": "chat",
+      "modality": "text/image/audio/video -> text",
+      "context_window": 262144,
+      "max_output_tokens": 32768,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": true,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens"
+      ],
+      "provider_constraints": "Open weights; susceptible to 503 high demand spikes",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "genie-4": {
+      "provider_type": 24,
+      "display_name": "Genie 4",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "world_gen",
+      "modality": "prompt -> interactive_world",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "google/gemma-4-26b-a4b-it:free": {
+      "provider_type": 20,
+      "display_name": "Gemma 4 26B A4B IT (Free)",
+      "owned_by": "Google",
+      "endpoint_kind": "chat",
+      "context_window": 262144,
+      "max_output_tokens": 32768,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "openrouter_v1_models",
+      "family": "google",
+      "modality": "text+image+video->text",
+      "open_weights": true,
+      "release_date": "N/A",
+      "supported_methods": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "response_format",
+        "seed",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_p"
+      ],
+      "provider_constraints": "Frequent upstream_provider_shared_pool 429 (3/3 in test)"
+    },
+    "google/gemma-4-31b-it:free": {
+      "provider_type": 20,
+      "display_name": "Gemma 4 31B IT (Free)",
+      "owned_by": "Google",
+      "endpoint_kind": "chat",
+      "context_window": 262144,
+      "max_output_tokens": 32768,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "openrouter_v1_models",
+      "family": "google",
+      "modality": "text+image+video->text",
+      "open_weights": true,
+      "release_date": "N/A",
+      "supported_methods": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "response_format",
+        "seed",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_p"
+      ],
+      "provider_constraints": "Frequent upstream_provider_shared_pool 429 (3/3 in test)"
+    },
+    "google/lyria-3-clip-preview": {
+      "provider_type": 20,
+      "display_name": "Google: Lyria 3 Clip Preview",
+      "owned_by": "google",
+      "family": "lyria",
+      "endpoint_kind": "audio_music",
+      "modality": "text+image->text+audio",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": true,
+      "supports_reasoning": false,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "max_tokens",
+        "response_format",
+        "seed",
+        "temperature",
+        "top_p"
+      ],
+      "provider_constraints": "Music model",
+      "spec_source": "openrouter_v1_models"
+    },
+    "google/lyria-3-pro-preview": {
+      "provider_type": 20,
+      "display_name": "Google: Lyria 3 Pro Preview",
+      "owned_by": "google",
+      "family": "lyria",
+      "endpoint_kind": "audio_music",
+      "modality": "text+image->text+audio",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": true,
+      "supports_reasoning": false,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "max_tokens",
+        "response_format",
+        "seed",
+        "temperature",
+        "top_p"
+      ],
+      "provider_constraints": "Music model",
+      "spec_source": "openrouter_v1_models"
+    },
+    "inclusionai/ling-3.2-flash:free": {
+      "provider_type": 20,
+      "display_name": "InclusionAI Ling 3.2 Flash (Archived)",
+      "owned_by": "InclusionAI",
+      "family": "ling",
+      "endpoint_kind": "chat",
+      "modality": "text -> text",
+      "context_window": 131072,
+      "max_output_tokens": 8192,
+      "supports_tools": true,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "deprecated",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [],
+      "provider_constraints": "Historical model in logs; removed from OpenRouter free tier",
+      "spec_source": "historical_logs"
+    },
+    "liquid/lfm-3-1.7b:free": {
+      "provider_type": 20,
+      "display_name": "Liquid LFM-3 1.7B (Free)",
+      "owned_by": "Liquid AI",
+      "endpoint_kind": "chat",
+      "context_window": 262144,
+      "max_output_tokens": 8192,
+      "supports_tools": true,
+      "supports_vision": false,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "openrouter_v1_models",
+      "family": "liquid",
+      "modality": "text->text",
+      "open_weights": true,
+      "release_date": "N/A",
+      "supported_methods": [
+        "frequency_penalty",
+        "include_reasoning",
+        "logprobs",
+        "max_completion_tokens",
+        "max_tokens",
+        "min_p",
+        "presence_penalty",
+        "reasoning",
+        "repetition_penalty",
+        "response_format",
+        "seed",
+        "stop",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_k",
+        "top_logprobs",
+        "top_p"
+      ],
+      "provider_constraints": "Frequent upstream_provider_shared_pool 429 (2/3 in test)"
+    },
+    "lyria-3-clip-preview": {
+      "provider_type": 24,
+      "display_name": "Lyria 3 Clip Preview",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "audio_music",
+      "modality": "text -> audio",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "lyria-3-pro-preview": {
+      "provider_type": 24,
+      "display_name": "Lyria 3 Pro Preview",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "audio_music",
+      "modality": "text -> audio",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "lyria-3.5": {
+      "provider_type": 24,
+      "display_name": "Lyria 3.5",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "audio_music",
+      "modality": "text -> audio",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "lyria-realtime-exp": {
+      "provider_type": 24,
+      "display_name": "Lyria Realtime Experimental",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "audio_music",
+      "modality": "text -> audio",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "bidiGenerateMusic"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "meta-llama/llama-prompt-guard-2-22m": {
+      "provider_type": 1,
+      "display_name": "Llama Prompt Guard 2 22M",
+      "owned_by": "Meta",
+      "endpoint_kind": "moderation",
+      "context_window": 512,
+      "max_output_tokens": 512,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "groq_v1_models",
+      "family": "meta-llama",
+      "modality": "text -> moderation",
+      "open_weights": true,
+      "release_date": "N/A",
+      "supported_methods": [
+        "chat.completions"
+      ],
+      "provider_constraints": "Moderation prompt-guard; 14400 RPD / 15000 TPM (live header)"
+    },
+    "meta-llama/llama-prompt-guard-2-86m": {
+      "provider_type": 1,
+      "display_name": "Llama Prompt Guard 2 86M",
+      "owned_by": "Meta",
+      "endpoint_kind": "moderation",
+      "context_window": 512,
+      "max_output_tokens": 512,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "groq_v1_models",
+      "family": "meta-llama",
+      "modality": "text -> moderation",
+      "open_weights": true,
+      "release_date": "N/A",
+      "supported_methods": [
+        "chat.completions"
+      ],
+      "provider_constraints": "Moderation prompt-guard; 14400 RPD / 15000 TPM (live header)"
+    },
+    "nano-banana-pro-preview": {
+      "provider_type": 24,
+      "display_name": "Nano Banana Pro",
+      "owned_by": "Google",
+      "family": "gemini",
+      "endpoint_kind": "image",
+      "modality": "text/image -> image",
+      "context_window": 131072,
+      "max_output_tokens": 32768,
+      "supports_tools": false,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "generateContent",
+        "countTokens",
+        "batchGenerateContent"
+      ],
+      "provider_constraints": "",
+      "spec_source": "gemini_v1beta_models"
+    },
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+      "provider_type": 20,
+      "display_name": "Nemotron 3 Nano Omni 30B Reasoning (Free)",
+      "owned_by": "NVIDIA",
+      "endpoint_kind": "chat",
+      "context_window": 256000,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "openrouter_v1_models",
+      "family": "nvidia",
+      "modality": "text+image+audio+video->text",
+      "open_weights": true,
+      "release_date": "N/A",
+      "supported_methods": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "seed",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_p"
+      ],
+      "provider_constraints": ""
+    },
+    "nvidia/nemotron-3-ultra-550b-a55b:free": {
+      "provider_type": 20,
+      "display_name": "Nemotron 3 Ultra 550B (Free)",
+      "owned_by": "NVIDIA",
+      "endpoint_kind": "chat",
+      "context_window": 1000000,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": false,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "openrouter_v1_models",
+      "family": "nvidia",
+      "modality": "text->text",
+      "open_weights": true,
+      "release_date": "N/A",
+      "supported_methods": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "seed",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_p"
+      ],
+      "provider_constraints": ""
+    },
+    "nvidia/nemotron-3.5-lightning:free": {
+      "provider_type": 20,
+      "display_name": "Nemotron 3.5 Lightning (Free)",
+      "owned_by": "NVIDIA",
+      "endpoint_kind": "chat",
+      "context_window": 1000000,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": false,
+      "supports_reasoning": true,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "openrouter_v1_models",
+      "family": "nvidia",
+      "modality": "text->text",
+      "open_weights": true,
+      "release_date": "N/A",
+      "supported_methods": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "seed",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_p"
+      ],
+      "provider_constraints": ""
+    },
+    "nvidia/nemotron-3.5-super-vl:free": {
+      "provider_type": 20,
+      "display_name": "Nemotron 3.5 Super VL (Free)",
+      "owned_by": "NVIDIA",
+      "endpoint_kind": "chat",
+      "context_window": 1000000,
+      "max_output_tokens": 131072,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "openrouter_v1_models",
+      "family": "nvidia",
+      "modality": "text+image+video->text",
+      "open_weights": true,
+      "release_date": "N/A",
+      "supported_methods": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "response_format",
+        "seed",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_p"
+      ],
+      "provider_constraints": "Verified fast basic+tools+JSON + vision"
+    },
+    "openai/gpt-oss-120b": {
+      "provider_type": 1,
+      "display_name": "GPT-OSS 120B",
+      "owned_by": "OpenAI",
+      "endpoint_kind": "chat",
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": false,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "groq_v1_models",
+      "family": "openai",
+      "modality": "text -> text",
+      "open_weights": true,
+      "release_date": "N/A",
+      "supported_methods": [
+        "chat.completions"
+      ],
+      "provider_constraints": "TPM=8000, TPD=200k; verified tools; thinking consumed tokens in short json_mode test (400 at 48 tok)"
+    },
+    "openai/gpt-oss-20b": {
+      "provider_type": 1,
+      "display_name": "GPT-OSS 20B",
+      "owned_by": "OpenAI",
+      "endpoint_kind": "chat",
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "supports_tools": true,
+      "supports_vision": false,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "groq_v1_models",
+      "family": "openai",
+      "modality": "text -> text",
+      "open_weights": true,
+      "release_date": "N/A",
+      "supported_methods": [
+        "chat.completions"
+      ],
+      "provider_constraints": "TPM=8000, TPD=200k; verified basic + tools + json_mode"
+    },
+    "openai/gpt-oss-safeguard-20b": {
+      "provider_type": 1,
+      "display_name": "GPT-OSS Safeguard 20B",
+      "owned_by": "OpenAI",
+      "endpoint_kind": "moderation",
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "groq_v1_models",
+      "family": "openai",
+      "modality": "text -> moderation",
+      "open_weights": true,
+      "release_date": "N/A",
+      "supported_methods": [
+        "chat.completions"
+      ],
+      "provider_constraints": "Moderation safeguard; 1000 RPD / 2000 TPM (live header)"
+    },
+    "openrouter/free": {
+      "provider_type": 20,
+      "display_name": "OpenRouter Free Auto Router",
+      "owned_by": "OpenRouter",
+      "endpoint_kind": "chat",
+      "context_window": 200000,
+      "max_output_tokens": 0,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": true,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "openrouter_v1_models",
+      "family": "openrouter",
+      "modality": "text+image->text",
+      "open_weights": false,
+      "release_date": "N/A",
+      "supported_methods": [
+        "frequency_penalty",
+        "include_reasoning",
+        "logprobs",
+        "max_completion_tokens",
+        "max_tokens",
+        "min_p",
+        "presence_penalty",
+        "reasoning",
+        "reasoning_effort",
+        "repetition_penalty",
+        "response_format",
+        "seed",
+        "stop",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_k",
+        "top_logprobs",
+        "top_p"
+      ],
+      "provider_constraints": "Dynamic free auto-router across active free models"
+    },
+    "particle-ai/particle-1:free": {
+      "provider_type": 20,
+      "display_name": "Particle-1 (Free)",
+      "owned_by": "Particle AI",
+      "endpoint_kind": "chat",
+      "context_window": 1048576,
+      "max_output_tokens": 943718,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "openrouter_v1_models",
+      "family": "particle-ai",
+      "modality": "text+image->text",
+      "open_weights": false,
+      "release_date": "N/A",
+      "supported_methods": [
+        "frequency_penalty",
+        "include_reasoning",
+        "logprobs",
+        "max_tokens",
+        "min_p",
+        "presence_penalty",
+        "reasoning",
+        "reasoning_effort",
+        "repetition_penalty",
+        "response_format",
+        "seed",
+        "stop",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_k",
+        "top_logprobs",
+        "top_p"
+      ],
+      "provider_constraints": "Slow (8.7-18.6s) + occasional upstream_provider_shared_pool 429"
+    },
+    "qwen/qwen3.8-27b": {
+      "provider_type": 1,
+      "display_name": "Qwen 3.8 27B",
+      "owned_by": "Alibaba Cloud",
+      "endpoint_kind": "chat",
+      "context_window": 131072,
+      "max_output_tokens": 16384,
+      "supports_tools": false,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "groq_v1_models",
+      "family": "qwen",
+      "modality": "text -> text",
+      "open_weights": true,
+      "release_date": "N/A",
+      "supported_methods": [
+        "chat.completions"
+      ],
+      "provider_constraints": "ITPM=7000, OTPM=1000 (max_output_cap=950); failed tool_use_failed in live tools test"
+    },
+    "recursive/flint-v1.1:free": {
+      "provider_type": 20,
+      "display_name": "Recursive Flint v1.1 (Free)",
+      "owned_by": "Recursive",
+      "endpoint_kind": "chat",
+      "context_window": 262144,
+      "max_output_tokens": 235929,
+      "supports_tools": true,
+      "supports_vision": false,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "openrouter_v1_models",
+      "family": "recursive",
+      "modality": "text->text",
+      "open_weights": false,
+      "release_date": "N/A",
+      "supported_methods": [
+        "include_reasoning",
+        "logprobs",
+        "max_tokens",
+        "reasoning",
+        "response_format",
+        "seed",
+        "stop",
+        "temperature",
+        "tools",
+        "top_logprobs",
+        "top_p"
+      ],
+      "provider_constraints": "Verified basic+tools+JSON"
+    },
+    "scaledown/toolcall:free": {
+      "provider_type": 20,
+      "display_name": "ScaleDown ToolCall (Free)",
+      "owned_by": "ScaleDown",
+      "endpoint_kind": "chat",
+      "context_window": 1000000,
+      "max_output_tokens": 900000,
+      "supports_tools": true,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "restricted",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "openrouter_v1_models",
+      "family": "scaledown",
+      "modality": "text->text",
+      "open_weights": false,
+      "release_date": "N/A",
+      "supported_methods": [
+        "tool_choice",
+        "tools"
+      ],
+      "provider_constraints": "Requires non-empty 'tools' array (400 without tools; 200 with tools)"
+    },
+    "stealth/tinsel-alpha": {
+      "provider_type": 20,
+      "display_name": "Stealth Tinsel Alpha",
+      "owned_by": "Stealth",
+      "endpoint_kind": "chat",
+      "context_window": 1048576,
+      "max_output_tokens": 943718,
+      "supports_tools": true,
+      "supports_vision": true,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "openrouter_v1_models",
+      "family": "stealth",
+      "modality": "text+image+file+audio+video->text",
+      "open_weights": false,
+      "release_date": "N/A",
+      "supported_methods": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_p"
+      ],
+      "provider_constraints": "Verified basic+tools+JSON; reasoning consumes max_tokens at <=128"
+    },
+    "whisper-large-v3": {
+      "provider_type": 1,
+      "display_name": "Whisper Large V3",
+      "owned_by": "OpenAI",
+      "endpoint_kind": "audio_stt",
+      "context_window": 448,
+      "max_output_tokens": 448,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "groq_v1_models",
+      "family": "whisper",
+      "modality": "audio -> text",
+      "open_weights": true,
+      "release_date": "N/A",
+      "supported_methods": [
+        "audio.transcriptions"
+      ],
+      "provider_constraints": ""
+    },
+    "whisper-large-v3-turbo": {
+      "provider_type": 1,
+      "display_name": "Whisper Large V3 Turbo",
+      "owned_by": "OpenAI",
+      "endpoint_kind": "audio_stt",
+      "context_window": 448,
+      "max_output_tokens": 448,
+      "supports_tools": false,
+      "supports_vision": false,
+      "supports_reasoning": false,
+      "supports_json": false,
+      "is_alias": false,
+      "canonical_model_id": null,
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "spec_source": "groq_v1_models",
+      "family": "whisper",
+      "modality": "audio -> text",
+      "open_weights": true,
+      "release_date": "N/A",
+      "supported_methods": [
+        "audio.transcriptions"
+      ],
+      "provider_constraints": ""
+    },
+    "~recursive/flint-latest:free": {
+      "provider_type": 20,
+      "display_name": "Recursive: Flint Latest (free)",
+      "owned_by": "recursive",
+      "family": "flint",
+      "endpoint_kind": "chat",
+      "modality": "text->text",
+      "context_window": 262144,
+      "max_output_tokens": 235929,
+      "supports_tools": true,
+      "supports_vision": false,
+      "supports_reasoning": true,
+      "supports_json": true,
+      "is_alias": true,
+      "canonical_model_id": "recursive/flint-v1.1:free",
+      "open_weights": false,
+      "release_date": "N/A",
+      "status": "active",
+      "pricing_per_1m": {
+        "input": 0.0,
+        "output": 0.0
+      },
+      "supported_methods": [
+        "include_reasoning",
+        "logprobs",
+        "max_tokens",
+        "reasoning",
+        "response_format",
+        "seed",
+        "stop",
+        "temperature",
+        "tools",
+        "top_logprobs",
+        "top_p"
+      ],
+      "provider_constraints": "Alias of recursive/flint-v1.1:free",
+      "spec_source": "openrouter_v1_models"
+    }
+  },
+  "free_tier_profiles": {
+    "1:allam-2-7b": {
+      "entitlement": "verified",
+      "rpm_limit": 30,
+      "rpd_limit": 7000,
+      "tpm_limit": 6000,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": 500000,
+      "max_output_cap": 4096,
+      "limit_source": "live_header",
+      "evidence_note": "Groq live headers: 7000 RPD, 6000 TPM; Groq docs: 30 RPM, 500k TPD; /models ctx=4096"
+    },
+    "1:canopylabs/orpheus-arabic-saudi": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": null,
+      "limit_source": "official_doc",
+      "evidence_note": "Groq /models active=true; audio_tts endpoint"
+    },
+    "1:canopylabs/orpheus-v1-english": {
+      "entitlement": "verified",
+      "limit_source": "groq_v1_models",
+      "evidence_note": "Active in Groq /models (audio_tts)"
+    },
+    "1:meta-llama/llama-prompt-guard-2-22m": {
+      "entitlement": "verified",
+      "rpm_limit": 30,
+      "rpd_limit": 14400,
+      "tpm_limit": 15000,
+      "max_output_cap": 512,
+      "limit_source": "live_header",
+      "evidence_note": "Groq live headers: 14400 RPD, 15000 TPM (moderation)"
+    },
+    "1:meta-llama/llama-prompt-guard-2-86m": {
+      "entitlement": "verified",
+      "rpm_limit": 30,
+      "rpd_limit": 14400,
+      "tpm_limit": 15000,
+      "max_output_cap": 512,
+      "limit_source": "live_header",
+      "evidence_note": "Groq live headers: 14400 RPD, 15000 TPM (moderation)"
+    },
+    "1:openai/gpt-oss-120b": {
+      "entitlement": "verified",
+      "rpm_limit": 30,
+      "rpd_limit": 1000,
+      "tpm_limit": 8000,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": 200000,
+      "max_output_cap": 4096,
+      "limit_source": "live_header",
+      "evidence_note": "Groq live headers: 1000 RPD, 8000 TPM; Groq docs: 30 RPM, 200k TPD"
+    },
+    "1:openai/gpt-oss-20b": {
+      "entitlement": "verified",
+      "rpm_limit": 30,
+      "rpd_limit": 1000,
+      "tpm_limit": 8000,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": 200000,
+      "max_output_cap": 4096,
+      "limit_source": "live_header",
+      "evidence_note": "Groq live headers: 1000 RPD, 8000 TPM; Groq docs: 30 RPM, 200k TPD"
+    },
+    "1:openai/gpt-oss-safeguard-20b": {
+      "entitlement": "verified",
+      "rpm_limit": 30,
+      "rpd_limit": 1000,
+      "tpm_limit": 2000,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 1024,
+      "limit_source": "live_header",
+      "evidence_note": "Groq live headers: 1000 RPD, 2000 TPM; moderation endpoint"
+    },
+    "1:qwen/qwen3.8-27b": {
+      "entitlement": "verified",
+      "rpm_limit": 30,
+      "rpd_limit": 1000,
+      "tpm_limit": 8000,
+      "itpm_limit": 7000,
+      "otpm_limit": 1000,
+      "tpd_limit": null,
+      "max_output_cap": 950,
+      "limit_source": "live_header",
+      "evidence_note": "Groq live headers: 1000 RPD, 8000 TPM; DB 413/429 logs: ITPM=7000, OTPM=1000; Groq docs: 30 RPM"
+    },
+    "1:whisper-large-v3": {
+      "entitlement": "verified",
+      "rpm_limit": 20,
+      "rpd_limit": 2000,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 448,
+      "limit_source": "official_doc",
+      "evidence_note": "Groq /models active=true; audio_stt endpoint"
+    },
+    "1:whisper-large-v3-turbo": {
+      "entitlement": "verified",
+      "rpm_limit": 20,
+      "rpd_limit": 2000,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 448,
+      "limit_source": "official_doc",
+      "evidence_note": "Groq /models active=true; audio_stt endpoint"
+    },
+    "20:*": {
+      "entitlement": "verified",
+      "rpm_limit": 20,
+      "rpd_limit": 50,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": null,
+      "limit_source": "auth_key",
+      "evidence_note": "OpenRouter /api/v1/auth/key: free_model_daily_requests limit=50 shared per channel; OpenRouter docs: 20 RPM"
+    },
+    "20:baidu/ernie-5.5-flash-preview:free": {
+      "entitlement": "deprecated",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "tpm_limit": 0,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": null,
+      "limit_source": "error_learned",
+      "evidence_note": "OpenRouter 404: unavailable for free; paid version only"
+    },
+    "20:google/gemma-4-26b-a4b-it:free": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 32768,
+      "limit_source": "live_probe",
+      "evidence_note": "Shares channel-wide 50 RPD / 20 RPM pool; hit temporary upstream_provider_shared_pool 429 during probe"
+    },
+    "20:google/gemma-4-31b-it:free": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 32768,
+      "limit_source": "live_probe",
+      "evidence_note": "Shares channel-wide 50 RPD / 20 RPM pool; verified in /v1/models"
+    },
+    "20:google/lyria-3-clip-preview": {
+      "entitlement": "disabled",
+      "limit_source": "ssot_catalog",
+      "evidence_note": "Audio music model"
+    },
+    "20:google/lyria-3-pro-preview": {
+      "entitlement": "disabled",
+      "limit_source": "ssot_catalog",
+      "evidence_note": "Audio music model"
+    },
+    "20:inclusionai/ling-3.2-flash:free": {
+      "entitlement": "deprecated",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "limit_source": "historical_logs",
+      "evidence_note": "Historical DB log entry; no longer listed"
+    },
+    "20:liquid/lfm-3-1.7b:free": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 8192,
+      "limit_source": "live_probe",
+      "evidence_note": "Shares channel-wide 50 RPD / 20 RPM pool; verified HTTP 200 on free key (CH#1)"
+    },
+    "20:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 65536,
+      "limit_source": "live_probe",
+      "evidence_note": "Shares channel-wide 50 RPD / 20 RPM pool; verified HTTP 200 on free key (CH#15)"
+    },
+    "20:nvidia/nemotron-3-ultra-550b-a55b:free": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 65536,
+      "limit_source": "live_probe",
+      "evidence_note": "Shares channel-wide 50 RPD / 20 RPM pool; verified working in DB logs"
+    },
+    "20:nvidia/nemotron-3.5-lightning:free": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 65536,
+      "limit_source": "live_probe",
+      "evidence_note": "Shares channel-wide 50 RPD / 20 RPM pool; verified working in DB logs"
+    },
+    "20:nvidia/nemotron-3.5-super-vl:free": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 131072,
+      "limit_source": "live_probe",
+      "evidence_note": "Shares channel-wide 50 RPD / 20 RPM pool; verified working in DB logs"
+    },
+    "20:openrouter/free": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": null,
+      "limit_source": "live_probe",
+      "evidence_note": "Shares channel-wide 50 RPD / 20 RPM pool; verified HTTP 200 on free key (CH#16)"
+    },
+    "20:particle-ai/particle-1:free": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 943718,
+      "limit_source": "live_probe",
+      "evidence_note": "Shares channel-wide 50 RPD / 20 RPM pool; hit temporary upstream_provider_shared_pool 429 during probe"
+    },
+    "20:recursive/flint-v1.1:free": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 235929,
+      "limit_source": "live_probe",
+      "evidence_note": "Shares channel-wide 50 RPD / 20 RPM pool; verified HTTP 200 on free key (CH#1)"
+    },
+    "20:scaledown/toolcall:free": {
+      "entitlement": "requires_tools",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 900000,
+      "limit_source": "error_learned",
+      "evidence_note": "OpenRouter 400: requires a non-empty 'tools' array"
+    },
+    "20:stealth/tinsel-alpha": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 943718,
+      "limit_source": "live_probe",
+      "evidence_note": "Shares channel-wide 50 RPD / 20 RPM pool; verified HTTP 200 on free key (CH#18)"
+    },
+    "20:~recursive/flint-latest:free": {
+      "entitlement": "disabled",
+      "limit_source": "ssot_catalog",
+      "evidence_note": "Alias of recursive/flint-v1.1:free"
+    },
+    "24:antigravity-preview-05-2026": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'interactions_api' incompatible with standard /chat/completions"
+    },
+    "24:antigravity-preview-09-2026": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'interactions_api' incompatible with standard /chat/completions"
+    },
+    "24:antigravity-preview-latest": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'interactions_api' incompatible with standard /chat/completions"
+    },
+    "24:aqa": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'qa_grounding' incompatible with standard /chat/completions"
+    },
+    "24:deep-research-max-preview-04-2026": {
+      "entitlement": "quota_zero",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "tpm_limit": 0,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 429 on free tier: quota exceeded / limit=0"
+    },
+    "24:deep-research-preview-04-2026": {
+      "entitlement": "quota_zero",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "tpm_limit": 0,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": null,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 429 on free key (CH#10): Free Tier limit=0"
+    },
+    "24:gemini-1.5-flash": {
+      "entitlement": "deprecated",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "limit_source": "historical_logs",
+      "evidence_note": "Historical DB log entry; retired"
+    },
+    "24:gemini-2.5-computer-use-preview-10-2025": {
+      "entitlement": "quota_zero",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "tpm_limit": 0,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 429 on free tier: quota exceeded / limit=0"
+    },
+    "24:gemini-2.5-flash": {
+      "entitlement": "deprecated",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "tpm_limit": 0,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": null,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 404 NOT_FOUND on free key (CH#4): no longer available to new users"
+    },
+    "24:gemini-2.5-flash-image": {
+      "entitlement": "unverified",
+      "limit_source": "gemini_v1beta_models",
+      "evidence_note": "Discovered in /v1beta/models (image); not yet probed"
+    },
+    "24:gemini-2.5-flash-lite": {
+      "entitlement": "deprecated",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "tpm_limit": 0,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": null,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 404 NOT_FOUND on free key (CH#5): no longer available to new users"
+    },
+    "24:gemini-2.5-flash-native-audio-latest": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'live_bidi' incompatible with standard /chat/completions"
+    },
+    "24:gemini-2.5-flash-native-audio-preview-09-2025": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'live_bidi' incompatible with standard /chat/completions"
+    },
+    "24:gemini-2.5-flash-native-audio-preview-12-2025": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'live_bidi' incompatible with standard /chat/completions"
+    },
+    "24:gemini-2.5-flash-preview-tts": {
+      "entitlement": "restricted",
+      "limit_source": "error_learned",
+      "evidence_note": "Endpoint kind 'audio_tts' incompatible with standard /chat/completions"
+    },
+    "24:gemini-2.5-pro": {
+      "entitlement": "deprecated",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "tpm_limit": 0,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": null,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 404 NOT_FOUND on free key (CH#9): no longer available to new users"
+    },
+    "24:gemini-2.5-pro-preview-tts": {
+      "entitlement": "restricted",
+      "limit_source": "error_learned",
+      "evidence_note": "Endpoint kind 'audio_tts' incompatible with standard /chat/completions"
+    },
+    "24:gemini-3-flash-preview": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 65536,
+      "limit_source": "live_probe",
+      "evidence_note": "Verified HTTP 200 on free key (CH#13); exact RPM/RPD/TPM caps not emitted by Google /models"
+    },
+    "24:gemini-3-pro-image": {
+      "entitlement": "unverified",
+      "limit_source": "gemini_v1beta_models",
+      "evidence_note": "Discovered in /v1beta/models (image); not yet probed"
+    },
+    "24:gemini-3-pro-image-preview": {
+      "entitlement": "unverified",
+      "limit_source": "gemini_v1beta_models",
+      "evidence_note": "Discovered in /v1beta/models (image); not yet probed"
+    },
+    "24:gemini-3.1-flash-image": {
+      "entitlement": "quota_zero",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "tpm_limit": 0,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 429 on free tier: quota exceeded / limit=0"
+    },
+    "24:gemini-3.1-flash-image-preview": {
+      "entitlement": "unverified",
+      "limit_source": "gemini_v1beta_models",
+      "evidence_note": "Discovered in /v1beta/models (image); not yet probed"
+    },
+    "24:gemini-3.1-flash-lite": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 65536,
+      "limit_source": "live_probe",
+      "evidence_note": "Verified HTTP 200 on free key (CH#11); exact RPM/RPD/TPM caps not emitted by Google /models"
+    },
+    "24:gemini-3.1-flash-lite-image": {
+      "entitlement": "unverified",
+      "limit_source": "gemini_v1beta_models",
+      "evidence_note": "Discovered in /v1beta/models (image); not yet probed"
+    },
+    "24:gemini-3.1-flash-lite-preview": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 65536,
+      "limit_source": "live_probe",
+      "evidence_note": "Verified HTTP 200 on free key (CH#12); exact RPM/RPD/TPM caps not emitted by Google /models"
+    },
+    "24:gemini-3.1-flash-live-preview": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'live_bidi' incompatible with standard /chat/completions"
+    },
+    "24:gemini-3.1-flash-tts-preview": {
+      "entitlement": "restricted",
+      "limit_source": "error_learned",
+      "evidence_note": "Endpoint kind 'audio_tts' incompatible with standard /chat/completions"
+    },
+    "24:gemini-3.1-pro-preview": {
+      "entitlement": "quota_zero",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "tpm_limit": 0,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": null,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 429 on free key (CH#14): generate_content_free_tier_requests limit=0"
+    },
+    "24:gemini-3.1-pro-preview-customtools": {
+      "entitlement": "quota_zero",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "tpm_limit": 0,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": null,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 429 on free key (CH#3): generate_content_free_tier_input_token_count limit=0"
+    },
+    "24:gemini-3.5-flash": {
+      "entitlement": "verified",
+      "rpm_limit": 15,
+      "rpd_limit": 20,
+      "tpm_limit": 250000,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 65536,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 429 error_logs: generate_content_free_tier_requests limit=20 RPD; docs: 15 RPM / 250k TPM"
+    },
+    "24:gemini-3.5-flash-lite": {
+      "entitlement": "verified",
+      "rpm_limit": 15,
+      "rpd_limit": null,
+      "tpm_limit": 250000,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 65536,
+      "limit_source": "official_doc",
+      "evidence_note": "Observed up to 164 reqs/day on CH#12; Google docs baseline 15 RPM / 250k TPM; exact RPD cap not emitted in 429"
+    },
+    "24:gemini-3.5-live-translate-preview": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'live_bidi' incompatible with standard /chat/completions"
+    },
+    "24:gemini-3.5-transcribe": {
+      "entitlement": "verified",
+      "max_output_cap": 32768,
+      "limit_source": "live_probe",
+      "evidence_note": "Verified HTTP 200 on free key (audio_stt)"
+    },
+    "24:gemini-3.5-transcribe-live": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'live_bidi' incompatible with standard /chat/completions"
+    },
+    "24:gemini-3.6-flash": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 65536,
+      "limit_source": "live_probe",
+      "evidence_note": "Verified HTTP 200 on free key (CH#5); exact RPM/RPD/TPM caps not emitted by Google /models"
+    },
+    "24:gemini-3.7-flash": {
+      "entitlement": "unverified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 65536,
+      "limit_source": "live_probe",
+      "evidence_note": "Inconclusive: ReadTimeout (40s) during probe on CH#3; requires longer probe"
+    },
+    "24:gemini-3.8-flash": {
+      "entitlement": "verified",
+      "rpm_limit": 15,
+      "rpd_limit": 20,
+      "tpm_limit": 250000,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 65536,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 429 error_logs: generate_content_free_tier_requests limit=20 RPD; docs: 15 RPM / 250k TPM"
+    },
+    "24:gemini-3.8-flash-lite-tts": {
+      "entitlement": "restricted",
+      "limit_source": "error_learned",
+      "evidence_note": "Endpoint kind 'audio_tts' incompatible with standard /chat/completions"
+    },
+    "24:gemini-3.8-flash-tts": {
+      "entitlement": "restricted",
+      "limit_source": "error_learned",
+      "evidence_note": "Endpoint kind 'audio_tts' incompatible with standard /chat/completions"
+    },
+    "24:gemini-3.8-live": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'live_bidi' incompatible with standard /chat/completions"
+    },
+    "24:gemini-3.8-live-extended-thinking": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'live_bidi' incompatible with standard /chat/completions"
+    },
+    "24:gemini-4-argon": {
+      "entitlement": "deprecated",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "tpm_limit": 0,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": null,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 404 NOT_FOUND on free key (CH#13): no longer available to new users"
+    },
+    "24:gemini-4-carbon": {
+      "entitlement": "quota_zero",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "tpm_limit": 0,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": null,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 429 on free key (CH#12): generate_content_free_tier_input_token_count limit=0"
+    },
+    "24:gemini-4-hydrogen": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 65536,
+      "limit_source": "live_probe",
+      "evidence_note": "Verified HTTP 200 on free key (CH#11); exact RPM/RPD/TPM caps not emitted by Google /models"
+    },
+    "24:gemini-4-live": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'live_bidi' incompatible with standard /chat/completions"
+    },
+    "24:gemini-4-live-translate": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'live_bidi' incompatible with standard /chat/completions"
+    },
+    "24:gemini-4-neon": {
+      "entitlement": "quota_zero",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "tpm_limit": 0,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": null,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 429 on free key (CH#10): generate_content_free_tier_requests limit=0"
+    },
+    "24:gemini-decision-1": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'decision' incompatible with standard /chat/completions"
+    },
+    "24:gemini-embedding-001": {
+      "entitlement": "verified",
+      "max_output_cap": 1,
+      "limit_source": "live_probe",
+      "evidence_note": "Verified HTTP 200 on free key (embedding)"
+    },
+    "24:gemini-embedding-2": {
+      "entitlement": "verified",
+      "max_output_cap": 1,
+      "limit_source": "live_probe",
+      "evidence_note": "Verified HTTP 200 on free key (embedding)"
+    },
+    "24:gemini-embedding-2-preview": {
+      "entitlement": "verified",
+      "max_output_cap": 1,
+      "limit_source": "live_probe",
+      "evidence_note": "Verified HTTP 200 on free key (embedding)"
+    },
+    "24:gemini-flash-latest": {
+      "entitlement": "disabled",
+      "limit_source": "ssot_catalog",
+      "evidence_note": "Alias of gemini-3.5-flash; disabled to prevent duplicate quota tracking"
+    },
+    "24:gemini-flash-lite-latest": {
+      "entitlement": "disabled",
+      "limit_source": "ssot_catalog",
+      "evidence_note": "Alias of gemini-3.5-flash-lite; disabled to prevent duplicate quota tracking"
+    },
+    "24:gemini-nano-banana-2.1": {
+      "entitlement": "unverified",
+      "limit_source": "gemini_v1beta_models",
+      "evidence_note": "Discovered in /v1beta/models (image); not yet probed"
+    },
+    "24:gemini-omni-1.1-flash": {
+      "entitlement": "quota_zero",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "tpm_limit": 0,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": null,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 429 on free key (CH#3): generate_content_free_tier_input_token_count limit=0"
+    },
+    "24:gemini-omni-1.2-flash": {
+      "entitlement": "quota_zero",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "tpm_limit": 0,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": null,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 429 on free key (CH#14): generate_content_free_tier_requests limit=0"
+    },
+    "24:gemini-omni-flash-preview": {
+      "entitlement": "quota_zero",
+      "rpm_limit": 0,
+      "rpd_limit": 0,
+      "tpm_limit": 0,
+      "limit_source": "error_learned",
+      "evidence_note": "Google 429 on free tier: quota exceeded / limit=0"
+    },
+    "24:gemini-pro-latest": {
+      "entitlement": "disabled",
+      "limit_source": "ssot_catalog",
+      "evidence_note": "Alias of gemini-3.1-pro-preview; disabled to prevent duplicate quota tracking"
+    },
+    "24:gemini-robotics-er-2-preview": {
+      "entitlement": "verified",
+      "max_output_cap": 65536,
+      "limit_source": "live_probe",
+      "evidence_note": "Verified HTTP 200 on free key (robotics)"
+    },
+    "24:gemini-robotics-er-2-streaming-preview": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'live_bidi' incompatible with standard /chat/completions"
+    },
+    "24:gemma-4-26b-a4b-it": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 32768,
+      "limit_source": "live_probe",
+      "evidence_note": "Verified HTTP 200 on free key (CH#9); exact RPM/RPD/TPM caps not emitted by Google /models"
+    },
+    "24:gemma-4-31b-it": {
+      "entitlement": "verified",
+      "rpm_limit": null,
+      "rpd_limit": null,
+      "tpm_limit": null,
+      "itpm_limit": null,
+      "otpm_limit": null,
+      "tpd_limit": null,
+      "max_output_cap": 32768,
+      "limit_source": "live_probe",
+      "evidence_note": "Verified HTTP 200 on free key (CH#5); exact RPM/RPD/TPM caps not emitted by Google /models"
+    },
+    "24:genie-4": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'world_gen' incompatible with standard /chat/completions"
+    },
+    "24:lyria-3-clip-preview": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'audio_music' incompatible with standard /chat/completions"
+    },
+    "24:lyria-3-pro-preview": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'audio_music' incompatible with standard /chat/completions"
+    },
+    "24:lyria-3.5": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'audio_music' incompatible with standard /chat/completions"
+    },
+    "24:lyria-realtime-exp": {
+      "entitlement": "disabled",
+      "limit_source": "protocol_incompatible",
+      "evidence_note": "Endpoint kind 'audio_music' incompatible with standard /chat/completions"
+    },
+    "24:nano-banana-pro-preview": {
+      "entitlement": "unverified",
+      "limit_source": "gemini_v1beta_models",
+      "evidence_note": "Discovered in /v1beta/models (image); not yet probed"
+    }
+  }
+}

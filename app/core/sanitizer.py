@@ -11,7 +11,9 @@ from app.core import settings_store
 
 _SECRET_PATTERNS = (
     re.compile(r"\bAIza[0-9A-Za-z\-_]{30,}\b"),
-    re.compile(r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_\-]{20,}\b"),
+    re.compile(r"\bAQ\.[A-Za-z0-9_\-]{30,}\b"),
+    re.compile(r"\bsk-(?:proj-|ant-|or-v1-)?[A-Za-z0-9_\-]{20,}\b"),
+    re.compile(r"\bgsk_[A-Za-z0-9_]{20,}\b"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{20,}\b"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
 )

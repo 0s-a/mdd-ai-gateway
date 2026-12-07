@@ -15,7 +15,7 @@ __pycache__/
 *.db-shm
 *.db-wal
 *.bak*
-data/
+/data/
 
 # Local Logs & Internal Notes
 *.log

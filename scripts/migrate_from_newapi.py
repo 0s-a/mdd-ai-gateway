@@ -1,9 +1,8 @@
 """
-Safe read-only migration from New-API (one-api.db) & mdd_routing.db
-into standalone data/mdd_gateway.db.
-Does not modify or lock source databases.
+Legacy one-time migration reference from New-API (`one-api.db`) into Foundation Schema (`mdd_gateway.db`).
 """
 
+import hashlib
 import sqlite3
 import sys
 import time
@@ -13,13 +12,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
 
 from app.config import DB_PATH
+from app.core import discovery, providers
 from app.core.database import MDD_DB_PATH, get_connection, init_db
-
-_DEFAULT_LIMITS = {
-    24: (15, 1500),   # Google Gemini per channel
-    1: (30, 14400),   # Groq Cloud
-    20: (20, 50),     # OpenRouter free
-}
 
 
 def migrate():
@@ -33,22 +27,39 @@ def migrate():
     dst = get_connection()
     dcur = dst.cursor()
 
-    # 1. Migrate channels (preserve IDs so historical logs match)
     ch_rows = src.execute(
-        "SELECT id, name, type, key, models, status, priority, weight, created_time FROM channels"
+        "SELECT id, name, type, key, status, priority, created_time FROM channels"
     ).fetchall()
     ch_migrated = 0
-    for cid, name, ctype, key, models, status, prio, weight, ctime in ch_rows:
-        rpm, rpd = _DEFAULT_LIMITS.get(ctype, (30, 1000))
+    for cid, name, ctype, key, status, prio, ctime in ch_rows:
+        prov = providers.get_provider(ctype)
+        clean_key = (key or "").strip()
+        fp = hashlib.sha256(clean_key.encode("utf-8")).hexdigest()[:8] if clean_key else ""
+        slug = prov.slug if prov else f"provider_{ctype}"
+        q_scope = prov.quota_scope if prov else "per_model"
+        r_tz = prov.reset_timezone if prov else "UTC"
         dcur.execute(
-            """INSERT OR REPLACE INTO channels
-               (id, name, type, key, models, status, priority, weight, rpm_limit, rpd_limit, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (cid, name or f"Channel #{cid}", ctype, key, models or "", status, prio or 10, weight or 1, rpm, rpd, ctime or int(time.time())),
+            """INSERT OR REPLACE INTO channels (
+                   id, name, type, key, key_fingerprint, base_url,
+                   tier, account_group, quota_scope, reset_timezone,
+                   status, priority, created_at
+               ) VALUES (?, ?, ?, ?, ?, '', 'free', ?, ?, ?, ?, ?, ?)""",
+            (
+                cid,
+                name or f"Channel #{cid}",
+                ctype,
+                clean_key,
+                fp,
+                f"{slug}_ch{cid}_{fp}",
+                q_scope,
+                r_tz,
+                status,
+                prio or 10,
+                ctime or int(time.time()),
+            ),
         )
         ch_migrated += 1
 
-    # 2. Migrate historical logs (preserve IDs, idempotent)
     existing_logs = dcur.execute("SELECT COUNT(*) FROM logs").fetchone()[0]
     logs_migrated = 0
     if existing_logs == 0:
@@ -69,27 +80,10 @@ def migrate():
         logs_migrated = len(log_rows)
 
     src.close()
-
-    # 3. Migrate routing_log if present
-    routing_src = src_path.parent / "mdd_routing.db"
-    routing_migrated = 0
-    if routing_src.exists() and dcur.execute("SELECT COUNT(*) FROM routing_log").fetchone()[0] == 0:
-        rsrc = sqlite3.connect(f"file:{routing_src}?mode=ro", uri=True, timeout=5.0)
-        r_rows = rsrc.execute(
-            "SELECT ts, requested, resolved, reason, est_tokens, has_tools, arabic_ratio, decision_ms, outcome FROM routing_log"
-        ).fetchall()
-        dcur.executemany(
-            """INSERT INTO routing_log
-               (ts, requested, resolved, reason, est_tokens, has_tools, arabic_ratio, decision_ms, outcome)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            r_rows,
-        )
-        routing_migrated = len(r_rows)
-        rsrc.close()
-
     dst.commit()
     dst.close()
-    print(f"Migrated to {MDD_DB_PATH}: channels={ch_migrated}, logs={logs_migrated}, routing_log={routing_migrated}")
+    discovery.seed_foundation_from_ssot()
+    print(f"Migrated to {MDD_DB_PATH}: channels={ch_migrated}, logs={logs_migrated}")
 
 
 if __name__ == "__main__":
