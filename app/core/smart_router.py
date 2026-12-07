@@ -484,6 +484,28 @@ def _is_model_eligible(
     return True
 
 
+def is_model_eligible(
+    model_id: str,
+    *,
+    est_tokens: int = 0,
+    has_tools: bool = False,
+    wants_json: bool = False,
+    has_vision: bool = False,
+    check_quota: bool = True,
+    usage_snap: dict | None = None,
+) -> bool:
+    """Public check for model SSOT specs, capabilities, circuit breaker, and live quota eligibility."""
+    return _is_model_eligible(
+        model_id,
+        est_tokens=est_tokens,
+        has_tools=has_tools,
+        wants_json=wants_json,
+        has_vision=has_vision,
+        check_quota=check_quota,
+        usage_snap=usage_snap,
+    )
+
+
 def _select_from_pool(
     candidates: tuple[str, ...] | list[str],
     base_reason: str,
@@ -804,6 +826,77 @@ def get_failover(
         has_vision=has_vision,
         est_tokens=est_tokens,
     )
+
+
+_UNSAFE_OPENAI_COMPAT_MODELS: frozenset[str] = frozenset({"gemini-3.8-flash", "gemini-3.7-flash"})
+_SYNTHESIZER_POOL: tuple[str, ...] = (
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-4-hydrogen",
+    "openai/gpt-oss-120b",
+    "nvidia/nemotron-3.5-super-vl:free",
+)
+
+
+def pick_escalation_model(
+    *,
+    exclude: set[str] | None = None,
+    est_tokens: int = 0,
+    has_tools: bool = True,
+    wants_json: bool = False,
+    has_vision: bool = False,
+) -> str | None:
+    """Selects a stronger eligible escalation model avoiding unsafe OpenAI-compat hangs and exclusions."""
+    skip = set(exclude or set()) | _UNSAFE_OPENAI_COMPAT_MODELS
+    usage_snap = quota_tracker.fetch_usage_snapshot()
+    for mid in _ARCHITECT_POOL:
+        if mid not in skip and _is_model_eligible(
+            mid,
+            est_tokens=est_tokens,
+            has_tools=has_tools,
+            wants_json=wants_json,
+            has_vision=has_vision,
+            check_quota=True,
+            usage_snap=usage_snap,
+        ):
+            return mid
+    fb = pick_healthy_fallback(
+        exclude=skip,
+        has_tools=has_tools,
+        wants_json=wants_json,
+        has_vision=has_vision,
+        est_tokens=est_tokens,
+    )
+    if fb and fb not in skip and _is_model_eligible(
+        fb,
+        est_tokens=est_tokens,
+        has_tools=has_tools,
+        wants_json=wants_json,
+        has_vision=has_vision,
+        check_quota=False,
+    ):
+        return fb
+    return None
+
+
+def pick_synthesizer_model(
+    *,
+    exclude: set[str] | None = None,
+    est_tokens: int = 0,
+) -> str | None:
+    """Selects an eligible synthesizer model for multi-model council outputs."""
+    skip = set(exclude or set()) | _UNSAFE_OPENAI_COMPAT_MODELS
+    usage_snap = quota_tracker.fetch_usage_snapshot()
+    for mid in _SYNTHESIZER_POOL:
+        if mid not in skip and _is_model_eligible(
+            mid,
+            est_tokens=est_tokens,
+            check_quota=True,
+            usage_snap=usage_snap,
+        ):
+            return mid
+    fb = pick_healthy_fallback(exclude=skip, est_tokens=est_tokens)
+    return fb if (fb and fb not in skip) else None
 
 
 # ─────────────────────── Dashboard Telemetry ───────────────────────

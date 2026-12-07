@@ -7,10 +7,9 @@ instant invalidation on edits) and delegates live quota tracking/isolation to
 
 import logging
 import time
-from dataclasses import dataclass
 
 from app.core import quota_tracker
-from app.core.database import get_connection
+from app.core.database import db_connection
 
 log = logging.getLogger("key_rotator")
 
@@ -19,15 +18,6 @@ _STICKY_COOL_RPM_CAP = 4
 _VIP_RESERVED_COUNT = 3
 _PACING_INTERVAL_SEC = 1.5
 
-
-@dataclass
-class _KeyHealth:
-    cooldown_until: float = 0.0
-    failures: int = 0
-    last_code: int | None = None
-
-
-_key_health: dict[int, _KeyHealth] = {}
 _rr_by_type: dict[int, int] = {}
 _channels_cache: list[dict] = []
 _channels_cache_ts: float = 0.0
@@ -44,24 +34,23 @@ def _load_active_channels() -> list[dict]:
     if _channels_cache and (now - _channels_cache_ts) < _CACHE_TTL:
         return _channels_cache
 
-    conn = get_connection()
-    rows = conn.execute(
-        """SELECT id, name, type, key, base_url, priority, quota_scope, reset_timezone
-           FROM channels
-           WHERE status = 1
-           ORDER BY priority DESC, id ASC"""
-    ).fetchall()
-    lim_rows = conn.execute(
-        """SELECT cml.channel_id, cml.model_id, cml.entitlement,
-                  cml.rpm_limit, cml.rpd_limit, cml.tpm_limit,
-                  cml.itpm_limit, cml.otpm_limit, cml.tpd_limit,
-                  cml.max_output_cap, cml.limit_source,
-                  COALESCE(mc.endpoint_kind, 'chat'), COALESCE(mc.is_alias, 0)
-           FROM channel_model_limits cml
-           LEFT JOIN models_catalog mc ON mc.model_id = cml.model_id
-           WHERE cml.entitlement = 'verified'"""
-    ).fetchall()
-    conn.close()
+    with db_connection() as conn:
+        rows = conn.execute(
+            """SELECT id, name, type, key, base_url, priority, quota_scope, reset_timezone
+               FROM channels
+               WHERE status = 1
+               ORDER BY priority DESC, id ASC"""
+        ).fetchall()
+        lim_rows = conn.execute(
+            """SELECT cml.channel_id, cml.model_id, cml.entitlement,
+                      cml.rpm_limit, cml.rpd_limit, cml.tpm_limit,
+                      cml.itpm_limit, cml.otpm_limit, cml.tpd_limit,
+                      cml.max_output_cap, cml.limit_source,
+                      COALESCE(mc.endpoint_kind, 'chat'), COALESCE(mc.is_alias, 0)
+               FROM channel_model_limits cml
+               LEFT JOIN models_catalog mc ON mc.model_id = cml.model_id
+               WHERE cml.entitlement = 'verified'"""
+        ).fetchall()
 
     by_channel: dict[int, list[tuple]] = {}
     for row in lim_rows:
@@ -119,7 +108,6 @@ def mark_key_success(
     quota_scope: str | None = None,
     provider_type: int = 0,
 ) -> None:
-    _key_health.pop(channel_id, None)
     quota_tracker.record_success(
         channel_id,
         model_id=model_id,
@@ -139,7 +127,7 @@ def mark_key_failure(
     provider_type: int = 0,
     quota_scope: str | None = None,
 ) -> dict:
-    res = quota_tracker.record_error(
+    return quota_tracker.record_error(
         channel_id,
         provider_type=provider_type,
         model_id=model_id,
@@ -149,13 +137,20 @@ def mark_key_failure(
         quota_scope=quota_scope,
         retry_after_sec=retry_after_sec,
     )
-    kh = _key_health.setdefault(channel_id, _KeyHealth())
-    kh.failures += 1
-    kh.last_code = status_code
-    if res.get("blocked_until"):
-        rem = max(0.0, float(res["blocked_until"]) - time.time())
-        kh.cooldown_until = time.monotonic() + rem
-    return res
+
+
+def reset_health(
+    channel_id: int | None = None,
+    *,
+    model_id: str | None = None,
+    include_daily: bool = False,
+) -> int:
+    """Clears runtime health/cooldown states in quota_tracker for channel/model or globally."""
+    return quota_tracker.reset_runtime_states(
+        channel_id=channel_id,
+        model_id=model_id,
+        include_daily=include_daily,
+    )
 
 
 def reserve_channel_quota(

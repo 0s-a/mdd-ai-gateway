@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from app.core import (
     adaptive_engine,
     discovery,
+    execution,
     hedged_racer,
     key_rotator,
     providers,
@@ -20,9 +21,8 @@ from app.core import (
     registry,
     settings_store,
     smart_router,
-    upstream_client,
 )
-from app.core.database import _extract_owner_label, get_connection, init_db
+from app.core.database import _extract_owner_label, db_connection, init_db
 from app.core.telemetry import (
     get_errors_paginated,
     get_live_metrics,
@@ -169,31 +169,30 @@ async def api_create_channel(payload: ChannelCreateRequest):
     owner_label = (payload.owner_label or "").strip() or _extract_owner_label(payload.name)
     now = int(time.time())
 
-    conn = get_connection()
-    cur = conn.execute(
-        """INSERT INTO channels (
-               name, type, key, key_fingerprint, base_url,
-               tier, account_group, owner_label, quota_scope, reset_timezone,
-               status, priority, created_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)""",
-        (
-            payload.name.strip(),
-            payload.type,
-            clean_key,
-            fp,
-            payload.base_url.strip(),
-            (payload.tier or "free").strip(),
-            (payload.account_group or f"{prov.slug if prov else 'prov'}_{fp}").strip(),
-            owner_label,
-            q_scope,
-            r_tz,
-            payload.priority,
-            now,
-        ),
-    )
-    new_id = cur.lastrowid
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        cur = conn.execute(
+            """INSERT INTO channels (
+                   name, type, key, key_fingerprint, base_url,
+                   tier, account_group, owner_label, quota_scope, reset_timezone,
+                   status, priority, created_at
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)""",
+            (
+                payload.name.strip(),
+                payload.type,
+                clean_key,
+                fp,
+                payload.base_url.strip(),
+                (payload.tier or "free").strip(),
+                (payload.account_group or f"{prov.slug if prov else 'prov'}_{fp}").strip(),
+                owner_label,
+                q_scope,
+                r_tz,
+                payload.priority,
+                now,
+            ),
+        )
+        new_id = cur.lastrowid
+        conn.commit()
     discovery.seed_foundation_from_ssot()
     if payload.models and payload.models.strip():
         discovery.sync_channel_models_override(new_id, payload.type, payload.models)
@@ -203,34 +202,32 @@ async def api_create_channel(payload: ChannelCreateRequest):
 
 @router.put("/channels/{channel_id}")
 async def api_update_channel(channel_id: int, payload: ChannelUpdateRequest):
-    conn = get_connection()
-    row = conn.execute("SELECT id, type FROM channels WHERE id = ?", (channel_id,)).fetchone()
-    if not row:
-        conn.close()
-        return JSONResponse(status_code=404, content={"error": "Channel not found"})
+    with db_connection() as conn:
+        row = conn.execute("SELECT id, type FROM channels WHERE id = ?", (channel_id,)).fetchone()
+        if not row:
+            return JSONResponse(status_code=404, content={"error": "Channel not found"})
 
-    fields = []
-    values = []
-    for col in ("name", "type", "key", "base_url", "tier", "account_group", "owner_label", "priority"):
-        val = getattr(payload, col)
-        if val is not None:
-            if col == "key":
-                clean_k = str(val).strip()
-                if not clean_k:
+        fields = []
+        values = []
+        for col in ("name", "type", "key", "base_url", "tier", "account_group", "owner_label", "priority"):
+            val = getattr(payload, col)
+            if val is not None:
+                if col == "key":
+                    clean_k = str(val).strip()
+                    if not clean_k:
+                        continue
+                    fields.append("key = ?")
+                    values.append(clean_k)
+                    fields.append("key_fingerprint = ?")
+                    values.append(hashlib.sha256(clean_k.encode("utf-8")).hexdigest()[:8])
                     continue
-                fields.append("key = ?")
-                values.append(clean_k)
-                fields.append("key_fingerprint = ?")
-                values.append(hashlib.sha256(clean_k.encode("utf-8")).hexdigest()[:8])
-                continue
-            fields.append(f"{col} = ?")
-            values.append(val.strip() if isinstance(val, str) else val)
+                fields.append(f"{col} = ?")
+                values.append(val.strip() if isinstance(val, str) else val)
 
-    if fields:
-        values.append(channel_id)
-        conn.execute(f"UPDATE channels SET {', '.join(fields)} WHERE id = ?", tuple(values))
-        conn.commit()
-    conn.close()
+        if fields:
+            values.append(channel_id)
+            conn.execute(f"UPDATE channels SET {', '.join(fields)} WHERE id = ?", tuple(values))
+            conn.commit()
     if payload.models is not None and payload.models.strip():
         target_type = payload.type if payload.type is not None else row[1]
         discovery.sync_channel_models_override(channel_id, target_type, payload.models)
@@ -240,79 +237,95 @@ async def api_update_channel(channel_id: int, payload: ChannelUpdateRequest):
 
 @router.post("/channels/{channel_id}/toggle")
 async def api_toggle_channel(channel_id: int):
-    conn = get_connection()
-    row = conn.execute("SELECT status FROM channels WHERE id = ?", (channel_id,)).fetchone()
-    if not row:
-        conn.close()
-        return JSONResponse(status_code=404, content={"error": "Channel not found"})
-    new_status = 0 if row[0] == 1 else 1
-    conn.execute("UPDATE channels SET status = ? WHERE id = ?", (new_status, channel_id))
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        row = conn.execute("SELECT status FROM channels WHERE id = ?", (channel_id,)).fetchone()
+        if not row:
+            return JSONResponse(status_code=404, content={"error": "Channel not found"})
+        new_status = 0 if row[0] == 1 else 1
+        conn.execute("UPDATE channels SET status = ? WHERE id = ?", (new_status, channel_id))
+        conn.commit()
     key_rotator.invalidate_cache()
     return JSONResponse({"id": channel_id, "status": "Active" if new_status == 1 else "Disabled"})
 
 
 @router.delete("/channels/{channel_id}")
 async def api_delete_channel(channel_id: int):
-    conn = get_connection()
-    conn.execute("DELETE FROM channels WHERE id = ?", (channel_id,))
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        conn.execute("DELETE FROM channels WHERE id = ?", (channel_id,))
+        conn.commit()
     key_rotator.invalidate_cache()
     return JSONResponse({"id": channel_id, "status": "deleted"})
 
 
 @router.post("/channels/{channel_id}/test")
 async def api_test_channel(channel_id: int, request: Request):
-    """Tests a specific channel key live against its upstream provider."""
-    conn = get_connection()
-    row = conn.execute(
-        "SELECT id, name, type, key, base_url FROM channels WHERE id = ?",
-        (channel_id,),
-    ).fetchone()
-    if not row:
-        conn.close()
-        return JSONResponse(status_code=404, content={"success": False, "error": "Channel not found"})
+    """Tests a specific channel key live against its upstream provider via unified execution."""
+    with db_connection() as conn:
+        row = conn.execute(
+            "SELECT id, name, type, key, base_url, priority, quota_scope, reset_timezone FROM channels WHERE id = ?",
+            (channel_id,),
+        ).fetchone()
+        if not row:
+            return JSONResponse(status_code=404, content={"success": False, "error": "Channel not found"})
 
-    cid, name, ctype, key, base_url = row
-    m_row = conn.execute(
-        """SELECT cml.model_id FROM channel_model_limits cml
-           LEFT JOIN models_catalog mc ON mc.model_id = cml.model_id
-           WHERE cml.channel_id = ? AND cml.model_id != '*' AND cml.entitlement = 'verified'
-                 AND COALESCE(mc.endpoint_kind, 'chat') = 'chat'
-           ORDER BY cml.model_id ASC LIMIT 1""",
-        (cid,),
-    ).fetchone()
-    conn.close()
-    test_model = m_row[0] if m_row else "gemini-3.5-flash-lite"
-    ch = {"id": cid, "name": name, "type": ctype, "key": key, "base_url": base_url or ""}
+        cid, name, ctype, key, base_url, priority, q_scope, r_tz = row
+        m_row = conn.execute(
+            """SELECT cml.model_id FROM channel_model_limits cml
+               LEFT JOIN models_catalog mc ON mc.model_id = cml.model_id
+               WHERE cml.channel_id = ? AND cml.model_id != '*' AND cml.entitlement = 'verified'
+                     AND COALESCE(mc.endpoint_kind, 'chat') = 'chat'
+                     AND COALESCE(mc.is_alias, 0) = 0
+               ORDER BY cml.model_id ASC LIMIT 1""",
+            (cid,),
+        ).fetchone()
+        if not m_row:
+            m_row = conn.execute(
+                """SELECT model_id FROM models_catalog
+                   WHERE provider_type = ? AND COALESCE(endpoint_kind, 'chat') = 'chat'
+                         AND status = 'active' AND COALESCE(is_alias, 0) = 0
+                   ORDER BY model_id ASC LIMIT 1""",
+                (ctype,),
+            ).fetchone()
+    if m_row:
+        test_model = m_row[0]
+    else:
+        cat_models = [
+            m["model_id"]
+            for m in registry.list_models(endpoint_kind="chat", status="active")
+            if m.get("provider_type") == ctype and not m.get("is_alias")
+        ]
+        test_model = cat_models[0] if cat_models else "gemini-3.5-flash-lite"
 
+    ch = {
+        "id": cid,
+        "name": name,
+        "type": ctype,
+        "key": (key or "").strip(),
+        "base_url": base_url or "",
+        "priority": priority or 10,
+        "quota_scope": q_scope,
+        "reset_timezone": r_tz,
+    }
     client = request.app.state.http_client
-    t0 = time.monotonic()
-    try:
-        body, status = await upstream_client.send_non_stream_direct(
-            client,
-            ch,
-            {"model": test_model, "messages": [{"role": "user", "content": "Reply OK"}], "max_tokens": 5},
-            timeout=15.0,
-        )
-        ms = round((time.monotonic() - t0) * 1000, 1)
-        return JSONResponse({
-            "success": status == 200,
-            "status_code": status,
-            "latency_ms": ms,
-            "model": test_model,
-            "error": "" if status == 200 else body.decode("utf-8", errors="ignore")[:200],
-        })
-    except Exception as exc:
-        return JSONResponse({
-            "success": False,
-            "status_code": 502,
-            "latency_ms": round((time.monotonic() - t0) * 1000, 1),
-            "model": test_model,
-            "error": str(exc),
-        })
+    res = await execution.execute_non_stream_attempt(
+        client,
+        ch,
+        test_model,
+        {"model": test_model, "messages": [{"role": "user", "content": "Reply OK"}], "max_tokens": 5},
+        est_tokens=32,
+        timeout=15.0,
+        token_name="channel-test",
+        log_request=True,
+        log_error=True,
+        update_router_stats=False,
+    )
+    return JSONResponse({
+        "success": res.ok,
+        "status_code": res.status_code,
+        "latency_ms": round(res.elapsed_sec * 1000, 1),
+        "model": test_model,
+        "error": "" if res.ok else res.body.decode("utf-8", errors="ignore")[:200],
+    })
 
 
 # ─────────────────────── API Tokens (Virtual Keys) ───────────────────────────
@@ -320,12 +333,11 @@ async def api_test_channel(channel_id: int, request: Request):
 @router.get("/tokens")
 async def api_list_tokens():
     init_db()
-    conn = get_connection()
-    rows = conn.execute(
-        """SELECT id, name, key, status, allowed_models, used_requests, used_tokens, created_at
-           FROM api_tokens ORDER BY id DESC"""
-    ).fetchall()
-    conn.close()
+    with db_connection() as conn:
+        rows = conn.execute(
+            """SELECT id, name, key, status, allowed_models, used_requests, used_tokens, created_at
+               FROM api_tokens ORDER BY id DESC"""
+        ).fetchall()
     return JSONResponse({
         "tokens": [
             {
@@ -349,38 +361,34 @@ async def api_create_token(payload: TokenCreateRequest):
     init_db()
     new_key = "sk-mdd-" + secrets.token_urlsafe(24)
     now = int(time.time())
-    conn = get_connection()
-    cur = conn.execute(
-        """INSERT INTO api_tokens (name, key, status, allowed_models, used_requests, used_tokens, created_at)
-           VALUES (?, ?, 1, ?, 0, 0, ?)""",
-        (payload.name.strip(), new_key, payload.allowed_models.strip(), now),
-    )
-    new_id = cur.lastrowid
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        cur = conn.execute(
+            """INSERT INTO api_tokens (name, key, status, allowed_models, used_requests, used_tokens, created_at)
+               VALUES (?, ?, 1, ?, 0, 0, ?)""",
+            (payload.name.strip(), new_key, payload.allowed_models.strip(), now),
+        )
+        new_id = cur.lastrowid
+        conn.commit()
     return JSONResponse({"id": new_id, "name": payload.name.strip(), "key": new_key})
 
 
 @router.post("/tokens/{token_id}/toggle")
 async def api_toggle_token(token_id: int):
-    conn = get_connection()
-    row = conn.execute("SELECT status FROM api_tokens WHERE id = ?", (token_id,)).fetchone()
-    if not row:
-        conn.close()
-        return JSONResponse(status_code=404, content={"error": "Token not found"})
-    new_status = 0 if row[0] == 1 else 1
-    conn.execute("UPDATE api_tokens SET status = ? WHERE id = ?", (new_status, token_id))
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        row = conn.execute("SELECT status FROM api_tokens WHERE id = ?", (token_id,)).fetchone()
+        if not row:
+            return JSONResponse(status_code=404, content={"error": "Token not found"})
+        new_status = 0 if row[0] == 1 else 1
+        conn.execute("UPDATE api_tokens SET status = ? WHERE id = ?", (new_status, token_id))
+        conn.commit()
     return JSONResponse({"id": token_id, "status": "Active" if new_status == 1 else "Disabled"})
 
 
 @router.delete("/tokens/{token_id}")
 async def api_delete_token(token_id: int):
-    conn = get_connection()
-    conn.execute("DELETE FROM api_tokens WHERE id = ?", (token_id,))
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        conn.execute("DELETE FROM api_tokens WHERE id = ?", (token_id,))
+        conn.commit()
     return JSONResponse({"id": token_id, "status": "deleted"})
 
 
@@ -408,10 +416,8 @@ async def api_reset_circuits():
     """Resets all Smart Router Circuit Breakers and non-daily runtime cooldowns."""
     cb_cnt = len(smart_router._health_registry)
     smart_router._health_registry.clear()
-    key_cnt = len(key_rotator._key_health)
-    key_rotator._key_health.clear()
-    rt_cnt = quota_tracker.reset_runtime_states(include_daily=False)
-    return JSONResponse({"status": "reset", "models_cleared": cb_cnt, "keys_cleared": max(key_cnt, rt_cnt)})
+    rt_cnt = key_rotator.reset_health(include_daily=False)
+    return JSONResponse({"status": "reset", "models_cleared": cb_cnt, "keys_cleared": rt_cnt})
 
 
 @router.post("/system/clear-cache")
@@ -479,34 +485,28 @@ async def api_quotas_reset_state(request: Request):
     channel_id = body.get("channel_id")
     model_id = body.get("model_id")
     include_daily = bool(body.get("include_daily", False))
-    cleared = quota_tracker.reset_runtime_states(
+    cleared = key_rotator.reset_health(
         channel_id=int(channel_id) if channel_id is not None else None,
         model_id=str(model_id) if model_id else None,
         include_daily=include_daily,
     )
-    if channel_id is not None:
-        key_rotator._key_health.pop(int(channel_id), None)
-    else:
-        key_rotator._key_health.clear()
     return JSONResponse({"status": "reset", "cleared": cleared})
 
 
 @router.post("/system/prune-logs")
 async def api_prune_logs(days: int = 30):
     cutoff = int(time.time()) - (max(1, days) * 86400)
-    conn = get_connection()
-    cur = conn.execute("DELETE FROM logs WHERE created_at < ?", (cutoff,))
-    deleted = cur.rowcount
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        cur = conn.execute("DELETE FROM logs WHERE created_at < ?", (cutoff,))
+        deleted = cur.rowcount
+        conn.commit()
     return JSONResponse({"status": "pruned", "deleted_rows": deleted})
 
 
 @router.delete("/errors")
 async def api_clear_errors():
-    conn = get_connection()
-    cur = conn.execute("DELETE FROM error_logs")
-    deleted = cur.rowcount
-    conn.commit()
-    conn.close()
+    with db_connection() as conn:
+        cur = conn.execute("DELETE FROM error_logs")
+        deleted = cur.rowcount
+        conn.commit()
     return JSONResponse({"status": "cleared", "deleted_rows": deleted})

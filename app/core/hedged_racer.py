@@ -9,7 +9,7 @@ import logging
 import time
 from collections import deque
 
-from app.core import adaptive_engine, key_rotator, upstream_client
+from app.core import adaptive_engine, key_rotator, stream_normalizer, upstream_client
 
 log = logging.getLogger("hedged_racer")
 
@@ -82,7 +82,7 @@ async def _open_and_read_first_chunk(
         quota_scope=ch.get("quota_scope"),
         provider_type=ch.get("type", 0),
     )
-    adaptive_engine.acquire_channel(ch["id"])
+    adaptive_engine.acquire_channel(ch["id"], model=model_id)
     cap = key_rotator.get_model_output_cap(ch, model_id)
     send_payload = payload
     if cap and cap > 0:
@@ -111,6 +111,15 @@ async def _open_and_read_first_chunk(
             adaptive_engine.release_channel(ch["id"], model_id, 502)
             return {"ok": False, "status": 502, "err_body": b"Empty stream", "headers": hdrs, "ch": ch, "t0": t0}
 
+        inline_err = stream_normalizer.extract_inline_error(first_chunk)
+        if inline_err is not None:
+            in_code, in_body = inline_err
+            hdrs = dict(resp.headers)
+            await resp.aclose()
+            key_rotator.release_channel_quota(lease_id)
+            adaptive_engine.release_channel(ch["id"], model_id, in_code)
+            return {"ok": False, "status": in_code, "err_body": in_body, "headers": hdrs, "ch": ch, "t0": t0}
+
         return {
             "ok": True,
             "resp": resp,
@@ -118,6 +127,7 @@ async def _open_and_read_first_chunk(
             "first_chunk": first_chunk,
             "headers": dict(resp.headers),
             "ch": ch,
+            "model_id": model_id,
             "lease_id": lease_id,
             "t0": t0,
         }
@@ -128,7 +138,7 @@ async def _open_and_read_first_chunk(
             except Exception:
                 pass
         key_rotator.release_channel_quota(lease_id)
-        adaptive_engine.cancel_channel(ch["id"])
+        adaptive_engine.cancel_channel(ch["id"], model=model_id)
         raise
     except Exception as exc:
         if resp is not None:
@@ -139,7 +149,7 @@ async def _open_and_read_first_chunk(
         err_code = upstream_client.exception_status_code(exc)
         err_msg = upstream_client.format_upstream_exception(exc)
         key_rotator.release_channel_quota(lease_id)
-        adaptive_engine.release_channel(ch["id"], payload["model"], err_code)
+        adaptive_engine.release_channel(ch["id"], model_id, err_code)
         return {"ok": False, "status": err_code, "err_body": err_msg.encode("utf-8"), "headers": {}, "ch": ch, "t0": t0}
 
 
@@ -150,7 +160,7 @@ async def _close_winner(res: dict) -> None:
         except Exception:
             pass
         key_rotator.release_channel_quota(res["lease_id"])
-        adaptive_engine.cancel_channel(res["ch"]["id"])
+        adaptive_engine.cancel_channel(res["ch"]["id"], model=res.get("model_id"))
 
 
 async def race_first_chunk(
@@ -166,7 +176,8 @@ async def race_first_chunk(
     within the 10% hedge budget, launches backup_ch and returns the first healthy stream.
     """
     record_vip_request()
-    ewma_s = adaptive_engine.get_channel_ewma_ttft_sec(primary_ch["id"])
+    model_id = payload.get("model", "")
+    ewma_s = adaptive_engine.get_channel_ewma_ttft_sec(primary_ch["id"], model=model_id)
     deadline = max(_MIN_DEADLINE_SEC, min(_MAX_DEADLINE_SEC, ewma_s * 1.5))
 
     t_primary = asyncio.create_task(

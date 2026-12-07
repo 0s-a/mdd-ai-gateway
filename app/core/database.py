@@ -9,6 +9,7 @@ import hashlib
 import json
 import sqlite3
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from app.core import providers
@@ -29,6 +30,16 @@ def get_connection() -> sqlite3.Connection:
     conn.execute("PRAGMA busy_timeout=15000;")
     conn.execute("PRAGMA foreign_keys=ON;")
     return conn
+
+
+@contextmanager
+def db_connection():
+    """Yields a SQLite connection and guarantees closure on exit or error."""
+    conn = get_connection()
+    try:
+        yield conn
+    finally:
+        conn.close()
 
 
 def _ensure_column(cur: sqlite3.Cursor, table: str, col: str, col_def: str) -> None:

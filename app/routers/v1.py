@@ -18,9 +18,11 @@ from app.core import (
     adaptive_engine,
     context_optimizer,
     council,
+    execution,
     hedged_racer,
     key_rotator,
     quota_tracker,
+    registry,
     session_engine,
     settings_store,
     smart_router,
@@ -28,7 +30,7 @@ from app.core import (
     telemetry_writer,
     upstream_client,
 )
-from app.core.database import get_connection
+from app.core.database import db_connection
 from app.core.sanitizer import sanitize_chat_payload
 
 log = logging.getLogger("v1_router")
@@ -41,6 +43,7 @@ _REQUEST_BUDGET_STREAM_SEC = 120.0
 _REQUEST_BUDGET_NON_STREAM_SEC = 75.0
 _MAX_CHANNELS_PER_MODEL = 4
 _MIN_BUDGET_REMAINING_SEC = 3.0
+_MODEL_ALIASES: dict[str, str] = {"auto": "mdd-auto"}
 
 _MDD_AUTO_ENTRY = {
     "id": "mdd-auto",
@@ -66,7 +69,16 @@ def _cache_key(payload: dict) -> str | None:
     if temp is not None and float(temp) > 0.2:
         return None
     raw = json.dumps(
-        {"model": payload.get("model"), "messages": payload.get("messages"), "response_format": payload.get("response_format")},
+        {
+            "model": payload.get("model"),
+            "messages": payload.get("messages"),
+            "response_format": payload.get("response_format"),
+            "max_tokens": payload.get("max_tokens"),
+            "temperature": temp,
+            "top_p": payload.get("top_p"),
+            "reasoning_effort": payload.get("reasoning_effort"),
+            "stop": payload.get("stop"),
+        },
         sort_keys=True,
         ensure_ascii=False,
     )
@@ -112,12 +124,11 @@ def _authenticate_client_token(request: Request, requested_model: str) -> tuple[
             return False, "", "Missing API key"
         return True, "", ""
 
-    conn = get_connection()
-    row = conn.execute(
-        "SELECT name, status, allowed_models FROM api_tokens WHERE key = ?",
-        (raw_key,),
-    ).fetchone()
-    conn.close()
+    with db_connection() as conn:
+        row = conn.execute(
+            "SELECT name, status, allowed_models FROM api_tokens WHERE key = ?",
+            (raw_key,),
+        ).fetchone()
 
     if not row:
         if require_strict:
@@ -143,11 +154,10 @@ async def health():
     active_channels = 0
     db_ok = False
     try:
-        conn = get_connection()
-        active_channels = conn.execute(
-            "SELECT COUNT(*) FROM channels WHERE status = 1"
-        ).fetchone()[0]
-        conn.close()
+        with db_connection() as conn:
+            active_channels = conn.execute(
+                "SELECT COUNT(*) FROM channels WHERE status = 1"
+            ).fetchone()[0]
         db_ok = True
     except Exception:
         db_ok = False
@@ -200,7 +210,8 @@ async def _resolve_model(
     client,
     sticky_model: str | None = None,
 ) -> tuple[dict, int]:
-    req_model = payload.get("model", "mdd-auto")
+    raw_model = payload.get("model", "mdd-auto")
+    req_model = _MODEL_ALIASES.get(raw_model, raw_model)
     if req_model not in smart_router.VIRTUAL_PROFILES:
         return payload, 0
 
@@ -223,27 +234,15 @@ async def _resolve_model(
 
 
 def _should_retry(status_code: int) -> bool:
-    return status_code in (401, 403, 413, 429, 500, 502, 503, 504)
+    return execution.should_retry_status(status_code)
 
 
 def _apply_output_cap(payload: dict, channel: dict, model_id: str) -> dict:
-    cap = quota_tracker.get_model_output_cap(channel, model_id)
-    if not cap or cap <= 0:
-        return payload
-    out = dict(payload)
-    cur = out.get("max_tokens")
-    out["max_tokens"] = min(int(cur), cap) if isinstance(cur, int) else cap
-    return out
+    return execution.apply_output_cap(payload, channel, model_id)
 
 
 def _parse_retry_after(headers) -> float | None:
-    raw = headers.get("retry-after") if headers else None
-    if not raw:
-        return None
-    try:
-        return float(raw.strip())
-    except Exception:
-        return None
+    return execution.parse_retry_after(headers)
 
 
 def _detect_pool_mode(request: Request, token_name: str) -> str:
@@ -317,7 +316,7 @@ def _build_sse_stream(
             elapsed = time.monotonic() - t0
             if stream_cancelled and not first_recorded:
                 key_rotator.release_channel_quota(lease_id)
-                adaptive_engine.cancel_channel(channel["id"])
+                adaptive_engine.cancel_channel(channel["id"], model=model_name)
             elif proc.inline_error is not None:
                 in_code, in_body = proc.inline_error
                 key_rotator.release_channel_quota(lease_id)
@@ -393,6 +392,7 @@ async def chat_completions(request: Request):
     client = request.app.state.http_client
     is_stream = bool(clean_payload.get("stream"))
     original_model = clean_payload.get("model", "mdd-auto")
+    normalized_original = _MODEL_ALIASES.get(original_model, original_model)
     has_tools = bool(clean_payload.get("tools"))
     wants_json = bool(
         isinstance(clean_payload.get("response_format"), dict)
@@ -410,10 +410,26 @@ async def chat_completions(request: Request):
     msgs_chars = len(json.dumps(clean_payload.get("messages", []), ensure_ascii=False))
     est_tokens = max(32, (msgs_chars + tools_chars) // 4)
 
+    target_token_budget: int | None = None
+    if normalized_original not in smart_router.VIRTUAL_PROFILES:
+        spec = registry.get_model(normalized_original) or {}
+        ch_candidates = key_rotator.get_channels_for_model(normalized_original, pool_mode=pool_mode)
+        itpm_vals = [
+            int(ml["itpm_limit"])
+            for c in ch_candidates
+            for ml in [(c.get("model_limits") or {}).get(normalized_original) or {}]
+            if ml.get("itpm_limit")
+        ]
+        if itpm_vals:
+            target_token_budget = max(itpm_vals)
+        elif spec.get("context_window"):
+            target_token_budget = int(spec["context_window"])
+
     opt_msgs, opt_stats = context_optimizer.optimize_context(
         clean_payload.get("messages", []),
         est_tokens=est_tokens,
         turn_count=turn_count,
+        target_token_budget=target_token_budget,
     )
     if opt_stats["pruned_count"] > 0:
         clean_payload = {**clean_payload, "messages": opt_msgs}
@@ -421,8 +437,15 @@ async def chat_completions(request: Request):
         est_tokens = max(32, (msgs_chars + tools_chars) // 4)
 
     # Hybrid mdd-council for non-tool analytical requests
-    if original_model == "mdd-council" and not has_tools and not is_stream:
-        c_body, c_model = await council.run_hybrid_council(client, clean_payload, est_tokens)
+    if normalized_original == "mdd-council" and not has_tools and not is_stream:
+        c_body, c_model = await council.run_hybrid_council(
+            client,
+            clean_payload,
+            est_tokens,
+            wants_json=wants_json,
+            has_vision=has_vision,
+            token_name=token_name or "OpenAI-Client",
+        )
         if c_body is not None:
             return Response(
                 content=c_body,
@@ -431,16 +454,22 @@ async def chat_completions(request: Request):
                 headers={
                     "X-MDD-Gateway": "v3.0-direct",
                     "X-MDD-Model": c_model,
-                    "X-MDD-Original-Model": "mdd-council",
+                    "X-MDD-Original-Model": original_model,
                     "X-MDD-Session": session_id,
                 },
             )
 
     sticky_model, sticky_channel_id = session_engine.get_sticky_affinity(session_id)
     is_loop, escalated_model = session_engine.check_loop_escalation(
-        session_id, clean_payload.get("messages", []), has_tools=has_tools
+        session_id,
+        clean_payload.get("messages", []),
+        has_tools=has_tools,
+        current_model=sticky_model,
+        wants_json=wants_json,
+        has_vision=has_vision,
+        est_tokens=est_tokens,
     )
-    if is_loop and escalated_model and original_model in smart_router.VIRTUAL_PROFILES:
+    if is_loop and escalated_model and normalized_original in smart_router.VIRTUAL_PROFILES:
         clean_payload = {**clean_payload, "model": escalated_model}
         row_id = 0
         sticky_channel_id = None
@@ -508,8 +537,8 @@ async def chat_completions(request: Request):
             continue
 
         channels = (
-            [c for c in channels if adaptive_engine.has_concurrency_capacity(c["id"])]
-            + [c for c in channels if not adaptive_engine.has_concurrency_capacity(c["id"])]
+            [c for c in channels if adaptive_engine.has_concurrency_capacity(c["id"], model=current_model)]
+            + [c for c in channels if not adaptive_engine.has_concurrency_capacity(c["id"], model=current_model)]
         )
 
         any_channel_failed = False
@@ -671,17 +700,17 @@ async def chat_completions(request: Request):
 
             attempt_timeout = min(45.0 if is_stream else 25.0, max(5.0, remaining_budget))
             t_req = time.monotonic()
-            lease_id = key_rotator.reserve_channel_quota(
-                ch["id"],
-                est_tokens=est_tokens,
-                model_id=current_model,
-                quota_scope=ch.get("quota_scope"),
-                provider_type=ch.get("type", 0),
-            )
-            adaptive_engine.acquire_channel(ch["id"])
-            send_payload = _apply_output_cap(clean_payload, ch, current_model)
 
             if is_stream:
+                lease_id = key_rotator.reserve_channel_quota(
+                    ch["id"],
+                    est_tokens=est_tokens,
+                    model_id=current_model,
+                    quota_scope=ch.get("quota_scope"),
+                    provider_type=ch.get("type", 0),
+                )
+                adaptive_engine.acquire_channel(ch["id"], model=current_model)
+                send_payload = _apply_output_cap(clean_payload, ch, current_model)
                 try:
                     upstream_resp = await upstream_client.send_stream_direct(
                         client, ch, send_payload, timeout=attempt_timeout
@@ -789,123 +818,46 @@ async def chat_completions(request: Request):
                     },
                 )
 
-            # Non-Streaming
-            resp_headers: dict = {}
-            try:
-                body, status = await upstream_client.send_non_stream_direct(
-                    client, ch, send_payload, timeout=attempt_timeout, out_headers=resp_headers
-                )
-            except Exception as exc:
+            # Non-Streaming via unified execution dispatcher
+            res = await execution.execute_non_stream_attempt(
+                client,
+                ch,
+                current_model,
+                clean_payload,
+                est_tokens=est_tokens,
+                timeout=attempt_timeout,
+                token_name=token_name,
+                log_request=True,
+                log_error=True,
+                update_router_stats=True,
+            )
+            if res.retryable:
                 any_channel_failed = True
-                err_status = upstream_client.exception_status_code(exc)
-                err_msg = upstream_client.format_upstream_exception(exc)
-                key_rotator.release_channel_quota(lease_id)
-                adaptive_engine.release_channel(ch["id"], current_model, err_status)
-                key_rotator.mark_key_failure(
-                    ch["id"],
-                    err_status,
-                    model_id=current_model,
-                    body=err_msg,
-                    provider_type=ch.get("type", 0),
-                    quota_scope=ch.get("quota_scope"),
-                )
-                telemetry_writer.record_error_log(ch, current_model, err_status, err_msg)
-                last_status = err_status
-                last_err_body = err_msg.encode("utf-8")
-                continue
-
-            if _should_retry(status):
-                any_channel_failed = True
-                key_rotator.release_channel_quota(lease_id)
-                adaptive_engine.release_channel(ch["id"], current_model, status)
-                last_err_body = body
-                last_status = status
-                telemetry_writer.record_error_log(
-                    ch, current_model, status, body.decode("utf-8", errors="ignore")
-                )
-                if status == 413:
-                    quota_tracker.record_error(
-                        ch["id"],
-                        ch.get("type", 0),
-                        current_model,
-                        413,
-                        body=body,
-                        headers=resp_headers,
-                        quota_scope=ch.get("quota_scope"),
-                    )
+                last_status = res.status_code
+                last_err_body = res.body
+                if res.is_413:
                     break
-                key_rotator.mark_key_failure(
-                    ch["id"],
-                    status,
-                    retry_after_sec=_parse_retry_after(resp_headers),
-                    model_id=current_model,
-                    body=body,
-                    headers=resp_headers,
-                    provider_type=ch.get("type", 0),
-                    quota_scope=ch.get("quota_scope"),
-                )
                 continue
 
-            elapsed = time.monotonic() - t_req
-            inline_err = stream_normalizer.extract_inline_error(body) if status == 200 else None
-            if inline_err is not None:
-                in_code, in_body = inline_err
-                any_channel_failed = True
-                key_rotator.release_channel_quota(lease_id)
-                adaptive_engine.release_channel(ch["id"], current_model, in_code)
-                last_err_body = in_body
-                last_status = in_code
-                telemetry_writer.record_error_log(
-                    ch, current_model, in_code, in_body.decode("utf-8", errors="ignore")
+            if not res.ok:
+                if row_id:
+                    smart_router.update_routing_outcome(row_id, "error")
+                return Response(
+                    content=res.body,
+                    status_code=res.status_code,
+                    media_type="application/json",
+                    headers={"X-MDD-Gateway": "v3.0-direct"},
                 )
-                key_rotator.mark_key_failure(
-                    ch["id"],
-                    in_code,
-                    retry_after_sec=_parse_retry_after(resp_headers),
-                    model_id=current_model,
-                    body=in_body,
-                    headers=resp_headers,
-                    provider_type=ch.get("type", 0),
-                    quota_scope=ch.get("quota_scope"),
-                )
-                continue
 
-            if status == 200:
-                if ch.get("type") == 24:
-                    upstream_client.extract_thought_signatures_from_body(body)
-                body = stream_normalizer.repair_non_stream_body(body)
-                if resp_headers:
-                    quota_tracker.record_response_headers(
-                        ch["id"],
-                        ch.get("type", 0),
-                        current_model,
-                        resp_headers,
-                        quota_scope=ch.get("quota_scope"),
-                    )
-                key_rotator.mark_key_success(
-                    ch["id"],
-                    model_id=current_model,
-                    quota_scope=ch.get("quota_scope"),
-                    provider_type=ch.get("type", 0),
-                )
-                session_engine.record_session_success(session_id, current_model, ch["id"])
-                smart_router.record_success(current_model, elapsed * 1000.0)
-                adaptive_engine.release_channel(ch["id"], current_model, 200, elapsed * 1000.0)
-                p_toks, c_toks = telemetry_writer.extract_usage_from_body(body)
-                key_rotator.commit_channel_quota(lease_id, p_toks + c_toks)
-                telemetry_writer.record_request_log(current_model, ch, p_toks, c_toks, elapsed, False, token_name=token_name)
-                if ckey:
-                    _cache_set(ckey, body, current_model)
-            else:
-                key_rotator.release_channel_quota(lease_id)
-                adaptive_engine.release_channel(ch["id"], current_model, status)
-
+            session_engine.record_session_success(session_id, current_model, ch["id"])
+            if ckey:
+                _cache_set(ckey, res.body, current_model)
             if row_id:
-                smart_router.update_routing_outcome(row_id, "success" if status == 200 else "error")
+                smart_router.update_routing_outcome(row_id, "success")
 
             return Response(
-                content=body,
-                status_code=status,
+                content=res.body,
+                status_code=200,
                 media_type="application/json",
                 headers={
                     "X-MDD-Gateway": "v3.0-direct",

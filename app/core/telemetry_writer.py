@@ -7,7 +7,7 @@ import json
 import logging
 import time
 
-from app.core.database import get_connection
+from app.core.database import db_connection
 
 log = logging.getLogger("telemetry_writer")
 
@@ -24,33 +24,32 @@ def record_request_log(
     try:
         p_tok = int(prompt_tokens or 0)
         c_tok = int(completion_tokens or 0)
-        conn = get_connection()
-        conn.execute(
-            """INSERT INTO logs
-               (model_name, channel_id, channel_name, token_name, prompt_tokens, completion_tokens, use_time, is_stream, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (
-                model_name,
-                channel["id"] if channel else None,
-                channel["name"] if channel else "--",
-                token_name or "",
-                p_tok,
-                c_tok,
-                round(float(use_time_sec or 0.0), 3),
-                1 if is_stream else 0,
-                int(time.time()),
-            ),
-        )
-        if token_name:
+        with db_connection() as conn:
             conn.execute(
-                """UPDATE api_tokens
-                   SET used_requests = used_requests + 1,
-                       used_tokens = used_tokens + ?
-                   WHERE name = ?""",
-                (p_tok + c_tok, token_name),
+                """INSERT INTO logs
+                   (model_name, channel_id, channel_name, token_name, prompt_tokens, completion_tokens, use_time, is_stream, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    model_name,
+                    channel["id"] if channel else None,
+                    channel["name"] if channel else "--",
+                    token_name or "",
+                    p_tok,
+                    c_tok,
+                    round(float(use_time_sec or 0.0), 3),
+                    1 if is_stream else 0,
+                    int(time.time()),
+                ),
             )
-        conn.commit()
-        conn.close()
+            if token_name:
+                conn.execute(
+                    """UPDATE api_tokens
+                       SET used_requests = used_requests + 1,
+                           used_tokens = used_tokens + ?
+                       WHERE name = ?""",
+                    (p_tok + c_tok, token_name),
+                )
+            conn.commit()
     except Exception as exc:
         log.warning("Failed to record request log: %s", exc)
 
@@ -62,22 +61,21 @@ def record_error_log(
     message: str,
 ) -> None:
     try:
-        conn = get_connection()
-        conn.execute(
-            """INSERT INTO error_logs
-               (channel_id, channel_name, model_name, status_code, message, created_at)
-               VALUES (?, ?, ?, ?, ?, ?)""",
-            (
-                channel["id"] if channel else None,
-                channel["name"] if channel else "--",
-                model_name,
-                int(status_code),
-                (message or "")[:400],
-                int(time.time()),
-            ),
-        )
-        conn.commit()
-        conn.close()
+        with db_connection() as conn:
+            conn.execute(
+                """INSERT INTO error_logs
+                   (channel_id, channel_name, model_name, status_code, message, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (
+                    channel["id"] if channel else None,
+                    channel["name"] if channel else "--",
+                    model_name,
+                    int(status_code),
+                    (message or "")[:400],
+                    int(time.time()),
+                ),
+            )
+            conn.commit()
     except Exception as exc:
         log.warning("Failed to record error log: %s", exc)
 

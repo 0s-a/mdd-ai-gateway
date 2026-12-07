@@ -81,14 +81,7 @@ def repair_non_stream_body(body: bytes) -> bytes:
         return body
 
 
-def extract_inline_error(body: bytes) -> tuple[int, bytes] | None:
-    """Detects HTTP-200 JSON error payloads emitted by some upstreams when `choices` is absent."""
-    if not body or b'"error"' not in body:
-        return None
-    try:
-        obj = json.loads(body)
-    except Exception:
-        return None
+def _parse_inline_error_obj(obj: object, raw_payload: bytes) -> tuple[int, bytes] | None:
     if isinstance(obj, dict) and isinstance(obj.get("error"), dict) and not obj.get("choices"):
         err = obj["error"]
         raw_code = err.get("code")
@@ -98,7 +91,35 @@ def extract_inline_error(body: bytes) -> tuple[int, bytes] | None:
             code = 502
         if code < 400 or code > 599:
             code = 502
-        return code, body
+        return code, raw_payload
+    return None
+
+
+def extract_inline_error(body: bytes) -> tuple[int, bytes] | None:
+    """Detects HTTP-200 JSON or SSE `data:` error payloads emitted when `choices` is absent."""
+    if not body or b'"error"' not in body:
+        return None
+    try:
+        obj = json.loads(body)
+        parsed = _parse_inline_error_obj(obj, body)
+        if parsed is not None:
+            return parsed
+    except Exception:
+        pass
+    for line in body.splitlines():
+        s = line.strip()
+        if not s.startswith(b"data:") or s == b"data: [DONE]":
+            continue
+        raw_json = s[5:].strip()
+        if not raw_json or b'"error"' not in raw_json:
+            continue
+        try:
+            obj = json.loads(raw_json)
+            parsed = _parse_inline_error_obj(obj, raw_json)
+            if parsed is not None:
+                return parsed
+        except Exception:
+            continue
     return None
 
 

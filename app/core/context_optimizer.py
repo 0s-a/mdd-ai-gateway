@@ -31,16 +31,41 @@ def _extract_referenced_paths(messages: list[dict]) -> set[str]:
 
 
 def _latest_read_indices_by_file(messages: list[dict], active_files: set[str]) -> set[int]:
-    """Finds the most recent tool output index for each actively referenced file."""
+    """Finds the most recent tool output index for each actively referenced file (via tool_call_id or content)."""
+    call_id_to_files: dict[str, set[str]] = {}
+    for msg in messages:
+        if not isinstance(msg, dict) or msg.get("role") != "assistant":
+            continue
+        tcs = msg.get("tool_calls")
+        if not isinstance(tcs, list):
+            continue
+        for tc in tcs:
+            if not isinstance(tc, dict):
+                continue
+            tc_id = tc.get("id")
+            fn = tc.get("function") or {}
+            args = fn.get("arguments")
+            if not tc_id or not args:
+                continue
+            args_str = args if isinstance(args, str) else json.dumps(args, ensure_ascii=False)
+            matched = {m.rsplit("/", 1)[-1] for m in _PATH_RE.findall(args_str)}
+            if matched:
+                call_id_to_files[str(tc_id)] = matched & active_files if active_files else matched
+
     latest: dict[str, int] = {}
     for idx, msg in enumerate(messages):
         if not isinstance(msg, dict) or msg.get("role") != "tool":
             continue
+        tc_id = str(msg.get("tool_call_id") or "")
+        if tc_id and tc_id in call_id_to_files:
+            for fname in call_id_to_files[tc_id]:
+                latest[fname] = idx
         content = msg.get("content")
         if not isinstance(content, str):
             continue
+        snippet = content[:2000]
         for fname in active_files:
-            if fname in content[:300]:
+            if fname in snippet:
                 latest[fname] = idx
     return set(latest.values())
 
@@ -49,6 +74,7 @@ def optimize_context(
     messages: list[dict],
     est_tokens: int,
     turn_count: int = 0,
+    target_token_budget: int | None = None,
 ) -> tuple[list[dict], dict]:
     """
     Applies safe tiered pruning to stale tool outputs while preserving
@@ -57,9 +83,16 @@ def optimize_context(
     if not isinstance(messages, list) or len(messages) <= _KEEP_RECENT_MESSAGES + 2:
         return messages, {"chars_saved": 0, "pruned_count": 0}
 
+    if target_token_budget and target_token_budget > 0:
+        checkpoint_thresh = max(4000, min(_CHECKPOINT_TOKEN_THRESHOLD, int(target_token_budget * 0.70)))
+        force_clear_thresh = max(checkpoint_thresh + 500, min(_FORCE_CLEAR_TOKEN_THRESHOLD, int(target_token_budget * 0.90)))
+    else:
+        checkpoint_thresh = _CHECKPOINT_TOKEN_THRESHOLD
+        force_clear_thresh = _FORCE_CLEAR_TOKEN_THRESHOLD
+
     is_checkpoint = (
-        est_tokens >= _FORCE_CLEAR_TOKEN_THRESHOLD
-        or (est_tokens >= _CHECKPOINT_TOKEN_THRESHOLD and turn_count > 0 and turn_count % 8 == 0)
+        est_tokens >= force_clear_thresh
+        or (est_tokens >= checkpoint_thresh and turn_count > 0 and turn_count % 8 == 0)
     )
 
     active_files = _extract_referenced_paths(messages)

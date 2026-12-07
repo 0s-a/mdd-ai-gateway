@@ -429,6 +429,23 @@ def last_used_monotonic(channel_id: int) -> float:
     return _last_used_ts.get(channel_id, 0.0)
 
 
+def get_cached_remaining_rpd(
+    channel_id: int,
+    model_id: str,
+    quota_scope: str | None = None,
+) -> int | None:
+    """Returns cached remaining_rpd from memory if already hydrated, avoiding DB I/O."""
+    scope_key = scope_key_for_usage(channel_id, model_id, quota_scope=quota_scope)
+    st = _runtime_states.get((channel_id, scope_key))
+    if st is not None and st.remaining_rpd is not None:
+        return st.remaining_rpd
+    if scope_key != "*":
+        pool_st = _runtime_states.get((channel_id, "*"))
+        if pool_st is not None and pool_st.remaining_rpd is not None:
+            return pool_st.remaining_rpd
+    return None
+
+
 def fetch_usage_snapshot() -> dict:
     """
     Loads 60-second and daily (provider-timezone-aware) request & token usage

@@ -6,7 +6,7 @@ Quota & Reset Countdown Reporter backed by Foundation Schema & Quota Runtime Sta
 import time
 
 from app.core import providers, quota_tracker
-from app.core.database import get_connection
+from app.core.database import db_connection
 
 
 def _calc_reset_countdowns() -> dict:
@@ -27,52 +27,50 @@ def build_quota_report() -> dict:
     total_remaining_today = 0
     now_u = time.time()
 
-    conn = get_connection()
-    cur = conn.cursor()
+    with db_connection() as conn:
+        cur = conn.cursor()
 
-    channels = cur.execute(
-        """SELECT id, name, type, status, COALESCE(base_url, ''), priority,
-                  tier, account_group, quota_scope, reset_timezone, expires_at
-           FROM channels ORDER BY id ASC"""
-    ).fetchall()
+        channels = cur.execute(
+            """SELECT id, name, type, status, COALESCE(base_url, ''), priority,
+                      tier, account_group, quota_scope, reset_timezone, expires_at
+               FROM channels ORDER BY id ASC"""
+        ).fetchall()
 
-    limit_rows = cur.execute(
-        """SELECT cml.channel_id, cml.model_id, cml.entitlement, cml.rpm_limit, cml.rpd_limit,
-                  cml.tpm_limit, cml.itpm_limit, cml.otpm_limit, cml.limit_source,
-                  COALESCE(mc.endpoint_kind, 'chat')
-           FROM channel_model_limits cml
-           LEFT JOIN models_catalog mc ON mc.model_id = cml.model_id"""
-    ).fetchall()
+        limit_rows = cur.execute(
+            """SELECT cml.channel_id, cml.model_id, cml.entitlement, cml.rpm_limit, cml.rpd_limit,
+                      cml.tpm_limit, cml.itpm_limit, cml.otpm_limit, cml.limit_source,
+                      COALESCE(mc.endpoint_kind, 'chat')
+               FROM channel_model_limits cml
+               LEFT JOIN models_catalog mc ON mc.model_id = cml.model_id"""
+        ).fetchall()
 
-    rt_rows = cur.execute(
-        """SELECT channel_id, model_id, state, blocked_until, remaining_rpd, remaining_tpd, last_header_ts
-           FROM quota_runtime_state"""
-    ).fetchall()
+        rt_rows = cur.execute(
+            """SELECT channel_id, model_id, state, blocked_until, remaining_rpd, remaining_tpd, last_header_ts
+               FROM quota_runtime_state"""
+        ).fetchall()
 
-    g_start_ts, _, _ = providers.get_provider_reset_window(24)
-    u_start_ts, _, _ = providers.get_provider_reset_window(1)
+        g_start_ts, _, _ = providers.get_provider_reset_window(24)
+        u_start_ts, _, _ = providers.get_provider_reset_window(1)
 
-    g_cm_map: dict[tuple[int, str], int] = {}
-    g_used_map: dict[int, int] = {}
-    for cid, mid, cnt in cur.execute(
-        "SELECT channel_id, model_name, COUNT(*) FROM logs WHERE created_at >= ? GROUP BY channel_id, model_name",
-        (g_start_ts,),
-    ).fetchall():
-        if cid is not None:
-            g_cm_map[(cid, mid)] = cnt
-            g_used_map[cid] = g_used_map.get(cid, 0) + cnt
+        g_cm_map: dict[tuple[int, str], int] = {}
+        g_used_map: dict[int, int] = {}
+        for cid, mid, cnt in cur.execute(
+            "SELECT channel_id, model_name, COUNT(*) FROM logs WHERE created_at >= ? GROUP BY channel_id, model_name",
+            (g_start_ts,),
+        ).fetchall():
+            if cid is not None:
+                g_cm_map[(cid, mid)] = cnt
+                g_used_map[cid] = g_used_map.get(cid, 0) + cnt
 
-    u_cm_map: dict[tuple[int, str], int] = {}
-    u_used_map: dict[int, int] = {}
-    for cid, mid, cnt in cur.execute(
-        "SELECT channel_id, model_name, COUNT(*) FROM logs WHERE created_at >= ? GROUP BY channel_id, model_name",
-        (u_start_ts,),
-    ).fetchall():
-        if cid is not None:
-            u_cm_map[(cid, mid)] = cnt
-            u_used_map[cid] = u_used_map.get(cid, 0) + cnt
-
-    conn.close()
+        u_cm_map: dict[tuple[int, str], int] = {}
+        u_used_map: dict[int, int] = {}
+        for cid, mid, cnt in cur.execute(
+            "SELECT channel_id, model_name, COUNT(*) FROM logs WHERE created_at >= ? GROUP BY channel_id, model_name",
+            (u_start_ts,),
+        ).fetchall():
+            if cid is not None:
+                u_cm_map[(cid, mid)] = cnt
+                u_used_map[cid] = u_used_map.get(cid, 0) + cnt
 
     rt_map: dict[tuple[int, str], dict] = {}
     for cid, mid, st, blk, rem_rpd, rem_tpd, lh_ts in rt_rows:

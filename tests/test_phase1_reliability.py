@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 
-from app.core import adaptive_engine, hedged_racer, key_rotator, stream_normalizer, upstream_client
+from app.core import adaptive_engine, hedged_racer, key_rotator, quota_tracker, stream_normalizer, upstream_client
 from app.main import app
 from app.routers import v1
 
@@ -148,7 +148,8 @@ class TestPhase1AsyncReliability(unittest.IsolatedAsyncioTestCase):
         self._test_cids = [99201, 99202]
         for cid in self._test_cids:
             adaptive_engine._aimd_by_channel.pop(cid, None)
-            key_rotator._key_health.pop(cid, None)
+            quota_tracker.reset_runtime_states(channel_id=cid, include_daily=True)
+        adaptive_engine._aimd_by_cm.clear()
         adaptive_engine._arms.clear()
         hedged_racer._total_vip_ts.clear()
         hedged_racer._hedged_ts.clear()
@@ -158,7 +159,8 @@ class TestPhase1AsyncReliability(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         for cid in self._test_cids:
             adaptive_engine._aimd_by_channel.pop(cid, None)
-            key_rotator._key_health.pop(cid, None)
+            quota_tracker.reset_runtime_states(channel_id=cid, include_daily=True)
+        adaptive_engine._aimd_by_cm.clear()
         adaptive_engine._arms.clear()
         app.state.http_client = self._prev_http_client
 

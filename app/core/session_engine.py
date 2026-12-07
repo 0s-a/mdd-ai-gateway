@@ -83,12 +83,12 @@ def _get_or_create_session(session_id: str) -> _SessionState:
 
 
 def get_sticky_affinity(session_id: str) -> tuple[str | None, int | None]:
-    """Returns (model, channel_id) if both are still healthy, else (None, None)."""
+    """Returns (model, channel_id) if both model and per-(channel, model) scope are healthy."""
     st = _sessions.get(session_id)
     if not st or (time.monotonic() - st.last_seen) > _SESSION_TTL_SEC:
         return None, None
     model = st.model if (st.model and smart_router.is_model_available(st.model)) else None
-    cid = st.channel_id if (st.channel_id and key_rotator.is_key_healthy(st.channel_id)) else None
+    cid = st.channel_id if (model and st.channel_id and key_rotator.is_key_healthy(st.channel_id, model_id=model)) else None
     return model, cid
 
 
@@ -104,7 +104,16 @@ def get_session_turn_count(session_id: str) -> int:
     return st.turn_count if st else 0
 
 
-def check_loop_escalation(session_id: str, messages: list[dict], has_tools: bool) -> tuple[bool, str | None]:
+def check_loop_escalation(
+    session_id: str,
+    messages: list[dict],
+    has_tools: bool,
+    *,
+    current_model: str | None = None,
+    wants_json: bool = False,
+    has_vision: bool = False,
+    est_tokens: int = 0,
+) -> tuple[bool, str | None]:
     """
     Detects repeated identical (tool_call + tool_result) cycles in a session.
     Returns (is_loop, escalated_model).
@@ -131,8 +140,15 @@ def check_loop_escalation(session_id: str, messages: list[dict], has_tools: bool
     tail = st.recent_fingerprints[-_LOOP_REPEAT_THRESHOLD:]
     if len(tail) == _LOOP_REPEAT_THRESHOLD and len(set(tail)) == 1:
         st.recent_fingerprints.clear()
-        for candidate in ("gemini-3.8-flash", "nvidia/nemotron-3-ultra-550b-a55b:free"):
-            if smart_router.is_model_available(candidate):
-                log.warning("[LoopBreaker] Session %s repeated tool cycle 3x; escalating to %s", session_id, candidate)
-                return True, candidate
+        exclude = {current_model} if current_model else set()
+        candidate = smart_router.pick_escalation_model(
+            exclude=exclude,
+            est_tokens=est_tokens,
+            has_tools=has_tools,
+            wants_json=wants_json,
+            has_vision=has_vision,
+        )
+        if candidate:
+            log.warning("[LoopBreaker] Session %s repeated tool cycle 3x; escalating to %s", session_id, candidate)
+            return True, candidate
     return False, None
