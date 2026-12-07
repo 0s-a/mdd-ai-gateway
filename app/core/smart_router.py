@@ -1,14 +1,12 @@
 """
-محرك التوجيه الذكي لـ mdd-auto
-يعمل بثلاثة مستويات متتالية مع حماية Circuit Breaker وتتبع TTFT:
-  L1 — توجيه بالبنية  (قبل الإرسال)
-  L2 — توجيه بالحصص  (قراءة DB لحظية)
-  L3 — Circuit Breaker + TTFT + Failover Chain
+Smart Model Router & Failover Engine (Model Routing & Adaptation Layer).
 
-قاعدة بيانات القرارات (routing_log) تُبنى تلقائياً في نفس مجلد DB الرئيسي.
+Grounds every routing & failover decision on:
+  1. SSOT technical specs & empirical constraints (`registry.py` / `models_catalog`).
+  2. Live `(channel_id, model_id)` quota & isolation state (`key_rotator` + `quota_tracker`).
+  3. Per-model Circuit Breaker & EWMA TTFT telemetry + Role Profiles (`VIRTUAL_PROFILES`).
 """
 
-import asyncio
 import logging
 import re
 import sqlite3
@@ -18,46 +16,20 @@ from pathlib import Path
 
 import httpx
 
-from app.core import metadata_loader, settings_store
-from app.core.database import get_connection, init_db
+from app.core import database, key_rotator, quota_tracker, registry, settings_store
 
 log = logging.getLogger("smart_router")
-
-# ─────────────────────── ثوابت التوجيه ───────────────────────
 
 ARABIC_RATIO_THRESHOLD = 0.50
 LARGE_CTX_THRESHOLD = 6_000
 MEDIUM_CTX_THRESHOLD = 3_000
 GROQ_TPM_SAFE_LIMIT = 6_500
 
-# إعدادات Circuit Breaker & TTFT
-CB_FAILURE_THRESHOLD = 3         # عدد الأخطاء المتتالية لفتح الدائرة
-CB_COOLDOWN_SEC = 60.0           # مدة العزل المؤقت بالثواني
-TTFT_EMA_ALPHA = 0.30            # معامل المتوسط المتحرك الأسي لـ TTFT
-TTFT_SLOW_THRESHOLD_MS = 3500.0  # عتبة اعتبار النموذج متباطئاً
-
-FAILOVER_CHAIN: dict[str, str] = {
-    "qwen/qwen3.8-27b":                       "gemini-3.5-flash-lite",
-    "openai/gpt-oss-120b":                    "gemini-3.5-flash",
-    "openai/gpt-oss-20b":                     "gemini-3.5-flash-lite",
-    "gemini-3.8-flash":                       "gemini-3.5-flash",
-    "gemini-3.5-flash":                       "gemini-3.5-flash-lite",
-    "gemini-3.5-flash-lite":                  "openai/gpt-oss-120b",
-    "gemma-4-31b-it":                         "gemini-3.5-flash-lite",
-    "allam-2-7b":                             "gemini-3.5-flash-lite",
-    "nvidia/nemotron-3-ultra-550b-a55b:free": "gemini-3.8-flash",
-    "nvidia/nemotron-3.5-lightning:free":     "google/gemma-4-31b-it:free",
-    "google/gemma-4-31b-it:free":             "qwen/qwen3.8-27b",
-    "liquid/lfm-3-1.7b:free":                 "gemini-3.5-flash-lite",
-}
-
-CROSS_PROVIDER_FALLBACKS: tuple[str, ...] = (
-    "gemini-3.5-flash-lite",
-    "openai/gpt-oss-120b",
-    "qwen/qwen3.8-27b",
-    "nvidia/nemotron-3.5-lightning:free",
-    "google/gemma-4-31b-it:free",
-)
+CB_FAILURE_THRESHOLD = 3
+CB_COOLDOWN_SEC = 60.0
+TTFT_EMA_ALPHA = 0.30
+TTFT_SLOW_THRESHOLD_MS = 3500.0
+MAX_FAILOVER_RETRIES = 3
 
 VIRTUAL_PROFILES: tuple[str, ...] = (
     "mdd-auto",
@@ -67,30 +39,177 @@ VIRTUAL_PROFILES: tuple[str, ...] = (
     "mdd-council",
 )
 
-TOOL_CAPABLE_MODELS: frozenset[str] = frozenset({
+# Ranked role/intent candidate pools grounded in verified live model capabilities & constraints.
+# Note: `gemini-3.8-flash` & `gemini-3.7-flash` are intentionally excluded from primary OpenAI-compat
+# pools due to observed ReadTimeout hangs on 503 overload.
+_ARCHITECT_POOL: tuple[str, ...] = (
+    "gemini-4-hydrogen",
+    "gemini-3.6-flash",
     "gemini-3.5-flash",
-    "gemini-3.5-flash-lite",
-    "gemini-3.8-flash",
+    "gemini-3-flash-preview",
+    "nvidia/nemotron-3.5-super-vl:free",
     "openai/gpt-oss-120b",
-    "qwen/qwen3.8-27b",
+    "stealth/tinsel-alpha",
     "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "nvidia/nemotron-3.5-lightning:free",
-})
+)
 
-_GROQ_LOW_TPM_MODELS: frozenset[str] = frozenset({
+_CODER_POOL: tuple[str, ...] = (
+    "gemini-4-hydrogen",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.6-flash",
+    "openai/gpt-oss-20b",
     "openai/gpt-oss-120b",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "recursive/flint-v1.1:free",
+    "gemini-3.5-flash",
+    "gemini-3-flash-preview",
+)
+
+_COMPACT_POOL: tuple[str, ...] = (
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.1-flash-lite-preview",
     "openai/gpt-oss-20b",
     "qwen/qwen3.8-27b",
-    "allam-2-7b",
-})
+    "gemini-4-hydrogen",
+    "nvidia/nemotron-3.5-super-vl:free",
+)
 
-MAX_FAILOVER_RETRIES = 3
+_VISION_POOL: tuple[str, ...] = (
+    "gemini-4-hydrogen",
+    "gemini-3.5-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "gemma-4-31b-it",
+    "stealth/tinsel-alpha",
+)
+
+_TOOLS_POOL: tuple[str, ...] = (
+    "gemini-4-hydrogen",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.6-flash",
+    "openai/gpt-oss-20b",
+    "openai/gpt-oss-120b",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "recursive/flint-v1.1:free",
+    "gemini-3.5-flash",
+    "stealth/tinsel-alpha",
+    "gemma-4-31b-it",
+)
+
+_JSON_ARABIC_POOL: tuple[str, ...] = (
+    "allam-2-7b",
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-20b",
+    "gemini-3.5-flash-lite",
+    "gemini-4-hydrogen",
+    "nvidia/nemotron-3.5-super-vl:free",
+)
+
+_JSON_POOL: tuple[str, ...] = (
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b",
+    "gemini-3.5-flash-lite",
+    "gemini-4-hydrogen",
+    "gemini-3.6-flash",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "recursive/flint-v1.1:free",
+)
+
+_ARABIC_CHAT_POOL: tuple[str, ...] = (
+    "allam-2-7b",
+    "gemini-3.5-flash-lite",
+    "qwen/qwen3.8-27b",
+    "gemini-4-hydrogen",
+    "openai/gpt-oss-20b",
+    "nvidia/nemotron-3.5-super-vl:free",
+)
+
+_LARGE_CTX_POOL: tuple[str, ...] = (
+    "gemini-4-hydrogen",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "gemma-4-31b-it",
+    "stealth/tinsel-alpha",
+    "gemini-3-flash-preview",
+)
+
+_SHORT_CHAT_POOL: tuple[str, ...] = (
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-20b",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-4-hydrogen",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "gemma-4-26b-a4b-it",
+)
+
+_MEDIUM_CHAT_POOL: tuple[str, ...] = (
+    "gemini-3.5-flash-lite",
+    "gemini-4-hydrogen",
+    "gemini-3.6-flash",
+    "openai/gpt-oss-20b",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "recursive/flint-v1.1:free",
+    "gemini-3.5-flash",
+)
+
+FAILOVER_CHAIN: dict[str, str] = {
+    "qwen/qwen3.8-27b":                       "openai/gpt-oss-20b",
+    "openai/gpt-oss-120b":                    "gemini-4-hydrogen",
+    "openai/gpt-oss-20b":                     "gemini-3.5-flash-lite",
+    "allam-2-7b":                             "gemini-3.5-flash-lite",
+    "gemini-4-hydrogen":                      "gemini-3.6-flash",
+    "gemini-3.6-flash":                       "gemini-3.5-flash-lite",
+    "gemini-3.5-flash":                       "gemini-4-hydrogen",
+    "gemini-3.5-flash-lite":                  "gemini-4-hydrogen",
+    "gemini-3.1-flash-lite":                  "gemini-3.5-flash-lite",
+    "gemini-3-flash-preview":                 "gemini-4-hydrogen",
+    "gemma-4-31b-it":                         "gemini-3.5-flash-lite",
+    "gemma-4-26b-a4b-it":                     "gemini-3.5-flash-lite",
+    "nvidia/nemotron-3.5-super-vl:free":      "gemini-4-hydrogen",
+    "nvidia/nemotron-3-ultra-550b-a55b:free": "nvidia/nemotron-3.5-super-vl:free",
+    "nvidia/nemotron-3.5-lightning:free":     "nvidia/nemotron-3.5-super-vl:free",
+    "recursive/flint-v1.1:free":              "gemini-3.5-flash-lite",
+    "stealth/tinsel-alpha":                   "nvidia/nemotron-3.5-super-vl:free",
+    "google/gemma-4-31b-it:free":             "nvidia/nemotron-3.5-super-vl:free",
+    "liquid/lfm-3-1.7b:free":                 "gemini-3.5-flash-lite",
+}
+
+CROSS_PROVIDER_FALLBACKS: tuple[str, ...] = (
+    "gemini-4-hydrogen",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "openai/gpt-oss-20b",
+    "openai/gpt-oss-120b",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "recursive/flint-v1.1:free",
+    "gemini-3.6-flash",
+    "gemma-4-31b-it",
+    "gemini-3.5-flash",
+    "allam-2-7b",
+    "qwen/qwen3.8-27b",
+)
+
+# Backwards-compatible derived set sourced dynamically from SSOT
+TOOL_CAPABLE_MODELS: frozenset[str] = frozenset(
+    m["model_id"]
+    for m in registry.list_models(status="active")
+    if m.get("supports_tools") and m.get("endpoint_kind") == "chat"
+)
+
 
 # ─────────────────────── Circuit Breaker & TTFT State ───────────────────────
 
 @dataclass
 class ModelHealthState:
-    state: str = "CLOSED"                 # CLOSED | OPEN | HALF_OPEN
+    state: str = "CLOSED"
     consecutive_failures: int = 0
     opened_at: float = 0.0
     half_open_in_flight: bool = False
@@ -112,12 +231,7 @@ def _get_health(model: str) -> ModelHealthState:
 
 
 def is_model_available(model: str) -> bool:
-    """
-    يتحقق مما إذا كان النموذج متاحاً وفق حالة Circuit Breaker:
-      - CLOSED    → متاح
-      - OPEN      → معزول حتى ينقضي CB_COOLDOWN_SEC، بعدها ينتقل إلى HALF_OPEN
-      - HALF_OPEN → يسمح بطلب اختبار واحد فقط في نفس اللحظة
-    """
+    """Checks Circuit Breaker status (CLOSED / OPEN -> HALF_OPEN / HALF_OPEN)."""
     h = _get_health(model)
     now = time.monotonic()
 
@@ -134,7 +248,6 @@ def is_model_available(model: str) -> bool:
             return True
         return False
 
-    # HALF_OPEN
     if not h.half_open_in_flight:
         h.half_open_in_flight = True
         return True
@@ -142,7 +255,7 @@ def is_model_available(model: str) -> bool:
 
 
 def record_success(model: str, ttft_ms: float) -> None:
-    """يسجّل نجاح طلب ويُحدّث متوسط TTFT ويغلق الدائرة إن كانت مفتوحة."""
+    """Records a successful call, updates EWMA TTFT, and closes the breaker."""
     h = _get_health(model)
     prev_state = h.state
     h.state = "CLOSED"
@@ -165,7 +278,7 @@ def record_success(model: str, ttft_ms: float) -> None:
 
 
 def record_failure(model: str, status_code: int = 500) -> None:
-    """يسجّل فشل طلب ويفتح الدائرة عند بلوغ الحد أو فشل اختبار HALF_OPEN."""
+    """Records a failure and opens the breaker when threshold is reached."""
     h = _get_health(model)
     h.consecutive_failures += 1
     h.total_failures += 1
@@ -179,12 +292,14 @@ def record_failure(model: str, status_code: int = 500) -> None:
         h.half_open_in_flight = False
         log.warning(
             "[CircuitBreaker] %s → OPEN (failures=%d, last_code=%d, cooldown=%ds)",
-            model, h.consecutive_failures, status_code, int(CB_COOLDOWN_SEC),
+            model,
+            h.consecutive_failures,
+            status_code,
+            int(settings_store.get_setting("cb_cooldown_sec") or CB_COOLDOWN_SEC),
         )
 
 
 def get_model_ttft(model: str) -> float | None:
-    """يعيد متوسط TTFT بالمللي ثانية أو None."""
     h = _health_registry.get(model)
     return h.ttft_ema_ms if h else None
 
@@ -192,13 +307,21 @@ def get_model_ttft(model: str) -> float | None:
 # ─────────────────────── Routing Log DB ───────────────────────
 
 _routing_conn: sqlite3.Connection | None = None
+_routing_db_path: str | None = None
 
 
 def _get_routing_db() -> sqlite3.Connection:
-    global _routing_conn
-    if _routing_conn is None:
-        init_db()
-        _routing_conn = get_connection()
+    global _routing_conn, _routing_db_path
+    cur_path = str(Path(database.MDD_DB_PATH).resolve())
+    if _routing_conn is None or _routing_db_path != cur_path:
+        if _routing_conn is not None:
+            try:
+                _routing_conn.close()
+            except Exception:
+                pass
+        database.init_db()
+        _routing_conn = database.get_connection()
+        _routing_db_path = cur_path
     return _routing_conn
 
 
@@ -211,7 +334,6 @@ def log_routing_decision(
     arabic_ratio: float,
     decision_ms: float,
 ) -> int:
-    """يسجّل قرار التوجيه ويعيد رقم الصف للتحديث لاحقاً."""
     try:
         conn = _get_routing_db()
         cur = conn.execute(
@@ -237,23 +359,19 @@ def log_routing_decision(
 
 
 def update_routing_outcome(row_id: int, outcome: str) -> None:
-    """يحدّث نتيجة القرار بعد انتهاء الطلب (success/failover/error)."""
     if not row_id:
         return
     try:
         conn = _get_routing_db()
-        conn.execute(
-            "UPDATE routing_log SET outcome=? WHERE id=?", (outcome, row_id)
-        )
+        conn.execute("UPDATE routing_log SET outcome=? WHERE id=?", (outcome, row_id))
         conn.commit()
     except Exception as exc:
         log.warning("routing_log update failed: %s", exc)
 
 
-# ─────────────────────── تقدير التوكنات ───────────────────────
+# ─────────────────────── Request Shape Analysis ───────────────────────
 
 def estimate_tokens(messages: list[dict]) -> int:
-    """تقدير سريع لعدد التوكنات (~3.5 حرف لكل توكن)."""
     total_chars = 0
     for msg in messages:
         content = msg.get("content") or ""
@@ -269,16 +387,14 @@ def estimate_tokens(messages: list[dict]) -> int:
     return max(1, int(total_chars / 3.5))
 
 
-# ─────────────────────── كشف اللغة العربية ───────────────────────
-
 _ARABIC_PATTERN = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]+")
 _WORD_PATTERN = re.compile(r"\w+")
 
 
 def arabic_ratio(messages: list[dict]) -> float:
-    """نسبة الكلمات العربية من إجمالي الكلمات في آخر 3 رسائل."""
     text = " ".join(
-        str(m.get("content", "")) for m in messages[-3:]
+        str(m.get("content", ""))
+        for m in messages[-3:]
         if isinstance(m.get("content"), str)
     )
     all_words = _WORD_PATTERN.findall(text)
@@ -288,75 +404,7 @@ def arabic_ratio(messages: list[dict]) -> float:
     return len(arabic_words) / len(all_words)
 
 
-# ─────────────────────── قراءة حصص Groq من DB ───────────────────────
-
-def _read_groq_tpm_used() -> int:
-    """Estimate Groq TPM used in the last 60 seconds from mdd_gateway.db."""
-    try:
-        conn = get_connection()
-        since = int(time.time()) - 60
-        cur = conn.execute(
-            """SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) FROM logs
-               WHERE channel_id IN (SELECT id FROM channels WHERE type=1)
-               AND created_at >= ?""",
-            (since,),
-        )
-        total = cur.fetchone()[0]
-        conn.close()
-        return total
-    except Exception as exc:
-        log.debug("groq tpm read failed: %s", exc)
-        return 0
-
-
-# ─────────────────────── فحص الصحة و TTFT للمرشح ───────────────────────
-
-def pick_healthy_fallback(exclude: set[str] | None = None) -> str:
-    """Selects the first available cross-provider fallback model not in `exclude`."""
-    skip = exclude or set()
-    for m in CROSS_PROVIDER_FALLBACKS:
-        if m not in skip and is_model_available(m):
-            return m
-    for m in CROSS_PROVIDER_FALLBACKS:
-        if m not in skip:
-            return m
-    return "openai/gpt-oss-120b"
-
-
-def _select_healthy_model(candidate: str, base_reason: str) -> tuple[str, str]:
-    """
-    يتحقق من:
-      1. حالة Circuit Breaker للمرشح؛ إن كان OPEN يقفز فوراً لأول بديل متاح.
-      2. تباطؤ TTFT؛ إذا تجاوز TTFT_SLOW_THRESHOLD_MS وكان البديل أسرع بوضوح يتحول إليه.
-    """
-    current = candidate
-    visited = {current}
-
-    while not is_model_available(current):
-        nxt = FAILOVER_CHAIN.get(current)
-        if not nxt or nxt in visited:
-            alt_fb = pick_healthy_fallback(exclude=visited)
-            return alt_fb, f"circuit_open({candidate}) → {alt_fb}"
-        visited.add(nxt)
-        current = nxt
-
-    if current != candidate:
-        return current, f"circuit_open({candidate}) → {current}"
-
-    # فحص TTFT: هل النموذج المختار متباطئ مقارنة بالبديل؟
-    cand_ttft = get_model_ttft(current)
-    alt = FAILOVER_CHAIN.get(current)
-    slow_thresh = float(settings_store.get_setting("ttft_slow_threshold_ms") or TTFT_SLOW_THRESHOLD_MS)
-    if cand_ttft and cand_ttft > slow_thresh and alt and is_model_available(alt):
-        alt_ttft = get_model_ttft(alt)
-        if alt_ttft is not None and (alt_ttft * 2.0) < cand_ttft:
-            return alt, f"ttft_bypass({current}:{int(cand_ttft)}ms → {alt}:{int(alt_ttft)}ms)"
-
-    return current, base_reason
-
-
 def _has_vision_input(messages: list[dict]) -> bool:
-    """يكتشف وجود صور في الرسائل (image_url / image)."""
     for msg in messages:
         content = msg.get("content")
         if isinstance(content, list):
@@ -366,21 +414,115 @@ def _has_vision_input(messages: list[dict]) -> bool:
     return False
 
 
+# ─────────────────────── SSOT + Live Quota Eligibility ───────────────────────
+
 def _supports_cap(model_id: str, cap: str) -> bool:
-    meta = metadata_loader.get_model_metadata(model_id)
+    meta = registry.get_model(model_id)
     if not meta:
         return True
-    return bool(meta.get("capabilities", {}).get(cap, False))
+    cap_map = {
+        "tools": "supports_tools",
+        "vision": "supports_vision",
+        "reasoning": "supports_reasoning",
+        "structured_outputs": "supports_json",
+    }
+    field_name = cap_map.get(cap)
+    return bool(meta.get(field_name, False)) if field_name else True
 
 
 def _fits_context(model_id: str, est_tokens: int) -> bool:
-    meta = metadata_loader.get_model_metadata(model_id)
+    meta = registry.get_model(model_id)
     if not meta or not meta.get("context_window"):
         return True
     return est_tokens < int(meta["context_window"] * 0.85)
 
 
-# ─────────────────────── منطق التوجيه الرئيسي ───────────────────────
+def _is_model_eligible(
+    model_id: str,
+    *,
+    est_tokens: int = 0,
+    has_tools: bool = False,
+    wants_json: bool = False,
+    has_vision: bool = False,
+    check_quota: bool = True,
+    usage_snap: dict | None = None,
+) -> bool:
+    """Checks SSOT status/endpoint_kind/capabilities/context + Circuit Breaker + Live Quota."""
+    meta = registry.get_model(model_id)
+    if meta:
+        if meta.get("status") != "active" or meta.get("endpoint_kind") != "chat":
+            return False
+        if meta.get("is_alias"):
+            return False
+    if has_tools and not _supports_cap(model_id, "tools"):
+        return False
+    if wants_json and not _supports_cap(model_id, "structured_outputs"):
+        return False
+    if has_vision and not _supports_cap(model_id, "vision"):
+        return False
+    if not _fits_context(model_id, est_tokens):
+        return False
+    if not is_model_available(model_id):
+        return False
+
+    # Enforce hard Groq/ITPM pre-check even when no DB channels are loaded (isolated unit tests)
+    if meta and meta.get("provider_type") == 1 and est_tokens > GROQ_TPM_SAFE_LIMIT:
+        return False
+
+    if check_quota:
+        active_ch = [c for c in key_rotator._load_active_channels() if model_id in c["models_set"]]
+        if key_rotator._load_active_channels():
+            if not active_ch:
+                return False
+            snap = usage_snap if usage_snap is not None else quota_tracker.fetch_usage_snapshot()
+            has_ok_ch = any(
+                quota_tracker.can_use_channel_model(c, model_id, est_input_tokens=est_tokens, usage_snap=snap)[0]
+                for c in active_ch
+            )
+            if not has_ok_ch:
+                return False
+    return True
+
+
+def _select_from_pool(
+    candidates: tuple[str, ...] | list[str],
+    base_reason: str,
+    *,
+    est_tokens: int = 0,
+    has_tools: bool = False,
+    wants_json: bool = False,
+    has_vision: bool = False,
+) -> tuple[str | None, str]:
+    usage_snap = quota_tracker.fetch_usage_snapshot()
+    eligible: list[str] = []
+    for mid in candidates:
+        if _is_model_eligible(
+            mid,
+            est_tokens=est_tokens,
+            has_tools=has_tools,
+            wants_json=wants_json,
+            has_vision=has_vision,
+            check_quota=True,
+            usage_snap=usage_snap,
+        ):
+            eligible.append(mid)
+
+    if not eligible:
+        return None, base_reason
+
+    chosen = eligible[0]
+    cand_ttft = get_model_ttft(chosen)
+    slow_thresh = float(settings_store.get_setting("ttft_slow_threshold_ms") or TTFT_SLOW_THRESHOLD_MS)
+    if cand_ttft and cand_ttft > slow_thresh:
+        for alt in eligible[1:]:
+            alt_ttft = get_model_ttft(alt)
+            if alt_ttft is not None and (alt_ttft * 2.0) < cand_ttft:
+                return alt, f"ttft_bypass({chosen}:{int(cand_ttft)}ms → {alt}:{int(alt_ttft)}ms)"
+
+    return chosen, base_reason if chosen == candidates[0] else f"{base_reason} (fallback:{chosen})"
+
+
+# ─────────────────────── Main Router Entrypoint ───────────────────────
 
 async def pick_model(
     messages: list[dict],
@@ -390,96 +532,158 @@ async def pick_model(
     requested_profile: str = "mdd-auto",
     sticky_model: str | None = None,
 ) -> tuple[str, str, int]:
-    """يختار أفضل نموذج متاح مع مراعاة الدور (Role Profile)، البنية، الجلسة، الحصص، Circuit Breaker و TTFT."""
+    """Selects optimal verified model matching role profile, capabilities, context, breaker, and live quota."""
     t0 = time.monotonic()
 
     est_tokens = estimate_tokens(messages)
     ar_ratio = arabic_ratio(messages)
     has_vision = _has_vision_input(messages)
+    large_ctx = int(settings_store.get_setting("large_ctx_threshold") or LARGE_CTX_THRESHOLD)
+
+    def _finish(model: str, reason: str) -> tuple[str, str, int]:
+        return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0, requested=requested_profile)
 
     # ── L0: Role Profiles & Sticky Session Affinity ────────────
     if requested_profile == "mdd-architect":
-        pref = "gemini-3.8-flash" if _fits_context("gemini-3.8-flash", est_tokens) else "gemini-3.5-flash"
-        model, reason = _select_healthy_model(pref, f"profile_architect ({est_tokens}t) → {pref}")
-        return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0)
+        m, r = _select_from_pool(
+            _ARCHITECT_POOL,
+            f"profile_architect ({est_tokens}t)",
+            est_tokens=est_tokens,
+            has_tools=has_tools,
+            wants_json=wants_json,
+            has_vision=has_vision,
+        )
+        if m:
+            return _finish(m, r)
 
     if requested_profile == "mdd-compact":
-        if est_tokens <= LARGE_CTX_THRESHOLD:
-            model, reason = _select_healthy_model("gemini-3.5-flash-lite", f"profile_compact_small ({est_tokens}t)")
-        else:
-            model, reason = _select_healthy_model("gemini-3.5-flash-lite", f"profile_compact_large ({est_tokens}t)")
-        return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0)
+        pool = _LARGE_CTX_POOL if est_tokens > 80_000 else _COMPACT_POOL
+        m, r = _select_from_pool(
+            pool,
+            f"profile_compact ({est_tokens}t)",
+            est_tokens=est_tokens,
+            has_tools=has_tools,
+            wants_json=wants_json,
+            has_vision=has_vision,
+        )
+        if m:
+            return _finish(m, r)
 
-    if sticky_model and is_model_available(sticky_model) and _fits_context(sticky_model, est_tokens):
-        if not has_tools or sticky_model in TOOL_CAPABLE_MODELS:
-            return _finalize(sticky_model, f"sticky_session → {sticky_model}", est_tokens, has_tools, ar_ratio, t0)
+    if sticky_model and _is_model_eligible(
+        sticky_model,
+        est_tokens=est_tokens,
+        has_tools=has_tools,
+        wants_json=wants_json,
+        has_vision=has_vision,
+        check_quota=True,
+    ):
+        return _finish(sticky_model, f"sticky_session → {sticky_model}")
 
     if requested_profile == "mdd-coder":
-        model, reason = _select_healthy_model("gemini-3.5-flash", f"profile_coder ({est_tokens}t) → gemini-3.5-flash")
-        return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0)
+        m, r = _select_from_pool(
+            _CODER_POOL,
+            f"profile_coder ({est_tokens}t)",
+            est_tokens=est_tokens,
+            has_tools=has_tools,
+            wants_json=wants_json,
+            has_vision=has_vision,
+        )
+        if m:
+            return _finish(m, r)
 
-    # ── L1: توجيه بالقدرات والبنية ─────────────────────────────
+    # ── L1: Structural Capabilities & Context Tiers ────────────
     if has_vision:
-        candidate = "gemini-3.5-flash" if _supports_cap("gemini-3.5-flash", "vision") else "gemini-3.5-flash-lite"
-        model, reason = _select_healthy_model(candidate, f"vision_input → {candidate}")
-        return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0)
+        m, r = _select_from_pool(
+            _VISION_POOL,
+            "vision_input",
+            est_tokens=est_tokens,
+            has_tools=has_tools,
+            wants_json=wants_json,
+            has_vision=True,
+        )
+        if m:
+            return _finish(m, r)
 
     if has_tools:
-        model, reason = _select_healthy_model(
-            "gemini-3.5-flash", "has_tools → gemini-3.5-flash (Tool Calling)"
+        m, r = _select_from_pool(
+            _TOOLS_POOL,
+            f"has_tools ({est_tokens}t)",
+            est_tokens=est_tokens,
+            has_tools=True,
+            wants_json=wants_json,
+            has_vision=has_vision,
         )
-        return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0)
+        if m:
+            return _finish(m, r)
 
-    large_ctx = int(settings_store.get_setting("large_ctx_threshold") or LARGE_CTX_THRESHOLD)
+    if wants_json and est_tokens < MEDIUM_CTX_THRESHOLD:
+        pool = _JSON_ARABIC_POOL if ar_ratio >= ARABIC_RATIO_THRESHOLD else _JSON_POOL
+        m, r = _select_from_pool(
+            pool,
+            f"json_mode ({est_tokens}t)",
+            est_tokens=est_tokens,
+            has_tools=False,
+            wants_json=True,
+            has_vision=has_vision,
+        )
+        if m:
+            return _finish(m, r)
+
     if est_tokens > large_ctx:
-        model, reason = _select_healthy_model(
-            "gemini-3.5-flash",
-            f"large_ctx ({est_tokens}t > {large_ctx}) → gemini-3.5-flash",
+        m, r = _select_from_pool(
+            _LARGE_CTX_POOL,
+            f"large_ctx ({est_tokens}t > {large_ctx})",
+            est_tokens=est_tokens,
+            has_tools=has_tools,
+            wants_json=wants_json,
+            has_vision=has_vision,
         )
-        return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0)
-
-    loop = asyncio.get_event_loop()
-    groq_tpm = await loop.run_in_executor(None, _read_groq_tpm_used)
-    groq_safe = int(settings_store.get_setting("groq_tpm_safe_limit") or GROQ_TPM_SAFE_LIMIT)
-    groq_tpm_ok = groq_tpm < groq_safe
-
-    if wants_json and est_tokens < MEDIUM_CTX_THRESHOLD and groq_tpm_ok and _supports_cap("qwen/qwen3.8-27b", "structured_outputs"):
-        model, reason = _select_healthy_model(
-            "qwen/qwen3.8-27b",
-            f"json_mode ({est_tokens}t) + groq_ok → qwen3.8-27b",
-        )
-        return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0)
+        if m:
+            return _finish(m, r)
 
     if ar_ratio >= ARABIC_RATIO_THRESHOLD:
-        if groq_tpm_ok and _fits_context("allam-2-7b", est_tokens):
-            candidate = "allam-2-7b"
-            base_reason = f"arabic ({ar_ratio:.0%}) + groq_ok → allam-2-7b"
-        else:
-            candidate = "gemini-3.5-flash-lite"
-            base_reason = f"arabic ({ar_ratio:.0%}) + ctx/groq → gemini-3.5-flash-lite"
-        model, reason = _select_healthy_model(candidate, base_reason)
-        return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0)
-
-    # ── L2: فحص حصص Groq ─────────────────────────────────────
-    if est_tokens < MEDIUM_CTX_THRESHOLD and groq_tpm_ok:
-        model, reason = _select_healthy_model(
-            "qwen/qwen3.8-27b",
-            f"short_ctx ({est_tokens}t) + groq_tpm_ok ({groq_tpm}) → qwen3.8-27b",
+        m, r = _select_from_pool(
+            _ARABIC_CHAT_POOL,
+            f"arabic ({ar_ratio:.0%})",
+            est_tokens=est_tokens,
+            has_tools=False,
+            wants_json=wants_json,
+            has_vision=has_vision,
         )
-        return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0)
+        if m:
+            return _finish(m, r)
 
-    if MEDIUM_CTX_THRESHOLD <= est_tokens <= LARGE_CTX_THRESHOLD:
-        model, reason = _select_healthy_model(
-            "gemini-3.5-flash", f"medium_ctx ({est_tokens}t) → gemini-3.5-flash"
+    if est_tokens < MEDIUM_CTX_THRESHOLD:
+        m, r = _select_from_pool(
+            _SHORT_CHAT_POOL,
+            f"short_ctx ({est_tokens}t)",
+            est_tokens=est_tokens,
+            has_tools=has_tools,
+            wants_json=wants_json,
+            has_vision=has_vision,
         )
-        return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0)
+        if m:
+            return _finish(m, r)
 
-    # ── Fallback ──────────────────────────────────────────────
-    model, reason = _select_healthy_model(
-        "gemini-3.5-flash-lite",
-        f"default_fallback (tokens={est_tokens}, groq_tpm={groq_tpm})",
+    m, r = _select_from_pool(
+        _MEDIUM_CHAT_POOL,
+        f"medium_ctx ({est_tokens}t)",
+        est_tokens=est_tokens,
+        has_tools=has_tools,
+        wants_json=wants_json,
+        has_vision=has_vision,
     )
-    return _finalize(model, reason, est_tokens, has_tools, ar_ratio, t0)
+    if m:
+        return _finish(m, r)
+
+    # ── L2: Cross-Provider & Dynamic Catalog Fallback ──────────
+    fb = pick_healthy_fallback(
+        has_tools=has_tools,
+        wants_json=wants_json,
+        has_vision=has_vision,
+        est_tokens=est_tokens,
+    )
+    return _finish(fb, f"fallback_catalog (tokens={est_tokens})")
 
 
 def _finalize(
@@ -489,10 +693,11 @@ def _finalize(
     has_tools: bool,
     ar_ratio: float,
     t0: float,
+    requested: str = "mdd-auto",
 ) -> tuple[str, str, int]:
     decision_ms = (time.monotonic() - t0) * 1000
     row_id = log_routing_decision(
-        requested="mdd-auto",
+        requested=requested,
         resolved=model,
         reason=reason,
         est_tokens=est_tokens,
@@ -506,53 +711,114 @@ def _finalize(
 
 # ─────────────────────── Failover ───────────────────────
 
+def pick_healthy_fallback(
+    exclude: set[str] | None = None,
+    *,
+    has_tools: bool = False,
+    wants_json: bool = False,
+    has_vision: bool = False,
+    est_tokens: int = 0,
+) -> str:
+    """Selects first available cross-provider fallback matching capability, context, and quota gates."""
+    skip = exclude or set()
+    usage_snap = quota_tracker.fetch_usage_snapshot()
+
+    # 1. Strict quota + capability + circuit-breaker check
+    for m in CROSS_PROVIDER_FALLBACKS:
+        if m not in skip and _is_model_eligible(
+            m,
+            est_tokens=est_tokens,
+            has_tools=has_tools,
+            wants_json=wants_json,
+            has_vision=has_vision,
+            check_quota=True,
+            usage_snap=usage_snap,
+        ):
+            return m
+
+    # 2. Scan active verified models from registry
+    for spec in registry.list_models(endpoint_kind="chat", status="active"):
+        m = spec["model_id"]
+        if m not in skip and _is_model_eligible(
+            m,
+            est_tokens=est_tokens,
+            has_tools=has_tools,
+            wants_json=wants_json,
+            has_vision=has_vision,
+            check_quota=True,
+            usage_snap=usage_snap,
+        ):
+            return m
+
+    # 3. Relax quota check if all channels saturated, still enforcing capability + context + breaker
+    for m in CROSS_PROVIDER_FALLBACKS:
+        if m not in skip and _is_model_eligible(
+            m,
+            est_tokens=est_tokens,
+            has_tools=has_tools,
+            wants_json=wants_json,
+            has_vision=has_vision,
+            check_quota=False,
+        ):
+            return m
+
+    for m in CROSS_PROVIDER_FALLBACKS:
+        if m not in skip:
+            return m
+    return "gemini-3.5-flash-lite"
+
+
 def get_failover(
     model: str,
     exclude: set[str] | None = None,
     has_tools: bool = False,
     est_tokens: int = 0,
+    wants_json: bool = False,
+    has_vision: bool = False,
 ) -> str | None:
-    """Returns the first healthy cross-provider fallback, respecting tool-calling and TPM size gates."""
+    """Returns next healthy, quota-eligible failover target matching request constraints."""
     skip = set(exclude or set()) | {model}
-    skip_groq = est_tokens > GROQ_TPM_SAFE_LIMIT
+    usage_snap = quota_tracker.fetch_usage_snapshot()
 
-    def _eligible(cand: str) -> bool:
-        if cand in skip or not is_model_available(cand):
-            return False
-        if has_tools and cand not in TOOL_CAPABLE_MODELS:
-            return False
-        if skip_groq and cand in _GROQ_LOW_TPM_MODELS:
-            return False
-        return True
-
+    # Walk configured failover chain first
     nxt = FAILOVER_CHAIN.get(model)
     visited = {model}
     while nxt and nxt not in visited:
-        if _eligible(nxt):
+        if nxt not in skip and _is_model_eligible(
+            nxt,
+            est_tokens=est_tokens,
+            has_tools=has_tools,
+            wants_json=wants_json,
+            has_vision=has_vision,
+            check_quota=True,
+            usage_snap=usage_snap,
+        ):
             return nxt
         visited.add(nxt)
         nxt = FAILOVER_CHAIN.get(nxt)
 
-    for cand in CROSS_PROVIDER_FALLBACKS:
-        if _eligible(cand):
-            return cand
-    return pick_healthy_fallback(exclude=skip)
+    return pick_healthy_fallback(
+        exclude=skip,
+        has_tools=has_tools,
+        wants_json=wants_json,
+        has_vision=has_vision,
+        est_tokens=est_tokens,
+    )
 
 
-# ─────────────────────── إحصاءات الداشبورد ───────────────────────
+# ─────────────────────── Dashboard Telemetry ───────────────────────
 
 def get_routing_stats() -> dict:
-    """إحصاءات موجزة + حالة Circuit Breakers ومتوسط TTFT لكل نموذج."""
     now_mono = time.monotonic()
     model_health = []
     open_circuits = 0
+    cd_sec = float(settings_store.get_setting("cb_cooldown_sec") or CB_COOLDOWN_SEC)
 
     for m_id, h in sorted(_health_registry.items()):
-        # تحديث تلقائي للعرض إذا انتهت فترة التبريد
         state = h.state
         cooldown_rem = 0
         if state == "OPEN":
-            rem = CB_COOLDOWN_SEC - (now_mono - h.opened_at)
+            rem = cd_sec - (now_mono - h.opened_at)
             if rem > 0:
                 cooldown_rem = int(round(rem))
                 open_circuits += 1
@@ -573,25 +839,15 @@ def get_routing_stats() -> dict:
     try:
         conn = _get_routing_db()
         since_24h = int(time.time()) - 86400
-
-        total = conn.execute(
-            "SELECT COUNT(*) FROM routing_log WHERE ts >= ?", (since_24h,)
-        ).fetchone()[0]
-
+        total = conn.execute("SELECT COUNT(*) FROM routing_log WHERE ts >= ?", (since_24h,)).fetchone()[0]
         failovers = conn.execute(
             "SELECT COUNT(*) FROM routing_log WHERE ts >= ? AND outcome='failover'",
             (since_24h,),
         ).fetchone()[0]
-
-        avg_ms = conn.execute(
-            "SELECT AVG(decision_ms) FROM routing_log WHERE ts >= ?", (since_24h,)
-        ).fetchone()[0]
-
+        avg_ms = conn.execute("SELECT AVG(decision_ms) FROM routing_log WHERE ts >= ?", (since_24h,)).fetchone()[0]
         last = conn.execute(
-            """SELECT resolved, reason, decision_ms, ts
-               FROM routing_log ORDER BY id DESC LIMIT 1"""
+            "SELECT resolved, reason, decision_ms, ts FROM routing_log ORDER BY id DESC LIMIT 1"
         ).fetchone()
-
         top_models = conn.execute(
             """SELECT resolved, COUNT(*) as cnt
                FROM routing_log WHERE ts >= ?

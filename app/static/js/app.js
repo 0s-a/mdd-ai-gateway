@@ -645,8 +645,11 @@ function controlPlane(initialView = 'channels') {
         loadingRaw: false,
         providerDetail: null,
         showChannelModal: false,
-        channelForm: { id: null, name: '', type: 24, key: '', base_url: '', models: '', priority: 10, rpm_limit: 15, rpd_limit: 1500 },
+        channelForm: { id: null, name: '', type: 24, key: '', base_url: '', tier: 'free', account_group: '', owner_label: '', models: '', priority: 10 },
         channelTests: {},
+        quotaMatrix: null,
+        quotaMatrixChannel: 'all',
+        quotaMatrixOnlyBlocked: false,
         tokensList: [],
         showTokenForm: false,
         tokenForm: { name: '', allowed_models: '' },
@@ -669,6 +672,7 @@ function controlPlane(initialView = 'channels') {
         init() {
             this.applyLang();
             this.fetchMetrics();
+            if (this.currentView === 'channels') this.fetchQuotaMatrix();
             if (this.currentView === 'usage') this.fetchUsage(this.usageDays);
             if (this.currentView === 'routing') this.fetchRoutingLogs();
             if (this.currentView === 'monitor') this.fetchMonitor();
@@ -703,7 +707,9 @@ function controlPlane(initialView = 'channels') {
         },
         switchView(viewName) {
             this.currentView = viewName;
-            if (viewName === 'usage') {
+            if (viewName === 'channels') {
+                this.fetchQuotaMatrix();
+            } else if (viewName === 'usage') {
                 if (this.usageDate) {
                     this.fetchUsageByDate(this.usageDate);
                 } else {
@@ -1267,11 +1273,15 @@ function controlPlane(initialView = 'channels') {
             if (ch) {
                 this.channelForm = {
                     id: ch.id, name: ch.name, type: ch.type || 24, key: '',
-                    base_url: ch.base_url || '', models: ch.models || '',
-                    priority: ch.priority || 10, rpm_limit: ch.limit_rpm || 15, rpd_limit: ch.limit_rpd || 1500
+                    base_url: ch.base_url || '', tier: ch.tier || 'free',
+                    account_group: ch.account_group || '', owner_label: ch.owner_label || '',
+                    models: ch.models || '', priority: ch.priority || 10
                 };
             } else {
-                this.channelForm = { id: null, name: '', type: 24, key: '', base_url: '', models: '', priority: 10, rpm_limit: 15, rpd_limit: 1500 };
+                this.channelForm = {
+                    id: null, name: '', type: 24, key: '', base_url: '',
+                    tier: 'free', account_group: '', owner_label: '', models: '', priority: 10
+                };
             }
             this.showChannelModal = true;
         },
@@ -1376,8 +1386,51 @@ function controlPlane(initialView = 'channels') {
                 .then(r => r.json())
                 .then(() => {
                     this.fetchMetrics();
+                    if (this.currentView === 'channels') this.fetchQuotaMatrix();
                     this.showToast(this.t('toast_cb_reset'));
                 });
+        },
+        fetchQuotaMatrix() {
+            fetch('/api/quotas/matrix')
+                .then(r => r.json())
+                .then(d => { this.quotaMatrix = d; })
+                .catch(err => console.error('Quota matrix error:', err));
+        },
+        syncQuotasNow() {
+            fetch('/api/quotas/sync', { method: 'POST' })
+                .then(r => r.json())
+                .then(d => {
+                    if (d.matrix) this.quotaMatrix = d.matrix;
+                    this.fetchMetrics();
+                    this.showToast(`Synced quotas (${d.openrouter_channels || 0} OR keys)`);
+                })
+                .catch(err => console.error('Quota sync error:', err));
+        },
+        resetQuotaStates(channelId = null, modelId = null, includeDaily = false) {
+            fetch('/api/quotas/reset-state', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ channel_id: channelId, model_id: modelId, include_daily: includeDaily })
+            })
+                .then(r => r.json())
+                .then(d => {
+                    this.fetchQuotaMatrix();
+                    this.fetchMetrics();
+                    this.showToast(`Reset ${d.cleared || 0} quota state(s)`);
+                })
+                .catch(err => console.error('Quota reset error:', err));
+        },
+        filteredQuotaMatrixRows() {
+            const rows = [];
+            for (const ch of (this.quotaMatrix?.channels || [])) {
+                if (this.quotaMatrixChannel !== 'all' && String(ch.id) !== String(this.quotaMatrixChannel)) continue;
+                for (const m of (ch.models || [])) {
+                    if (m.entitlement !== 'verified' && m.state === 'OK') continue;
+                    if (this.quotaMatrixOnlyBlocked && m.state === 'OK' && m.rpd_limit === null && !m.itpm_limit && !m.max_output_cap) continue;
+                    rows.push({ channel_id: ch.id, channel_name: ch.name, ...m });
+                }
+            }
+            return rows.slice(0, 250);
         },
         clearCache() {
             fetch('/api/system/clear-cache', { method: 'POST' })
